@@ -158,6 +158,32 @@ uvicorn app.main:app --reload
 
 Open http://127.0.0.1:8000/health and http://127.0.0.1:8000/docs. Press `Ctrl+C` to stop.
 
+### Step 9: Add a database (only if the project needs one)
+
+Installs the ORM, the PostgreSQL driver and the migration tool. Pin them in `requirements.txt` as in step 6.
+
+```powershell
+python -m pip install "sqlalchemy==2.0.*" "psycopg[binary]" alembic
+```
+
+- `2.0.*` means the newest 2.0 version.
+- `[binary]` also installs the PostgreSQL client library, so nothing has to be compiled.
+
+Creates the `alembic/` folder and `alembic.ini`. Migration files will live there.
+
+```powershell
+alembic init alembic
+```
+
+Then connect the parts:
+
+1. Put `DATABASE_URL` in `.env`. Format: `postgresql+psycopg://USER:PASSWORD@HOST:PORT/DATABASE`
+2. Create `app/core/database.py` with the engine, the session and a `Base` class for the tables.
+3. In `alembic/env.py`, use the same engine and set `target_metadata = Base.metadata`. Alembic compares this with the database to write migrations.
+4. Import every model file in `alembic/env.py`. Alembic cannot see a table that is never imported.
+
+The commands are in section 4.
+
 ## 2. Packages
 
 | Package | What it does | Node.js equivalent | When to install |
@@ -165,6 +191,9 @@ Open http://127.0.0.1:8000/health and http://127.0.0.1:8000/docs. Press `Ctrl+C`
 | `fastapi` | Web framework, with validation and API docs | Express / NestJS | Every project |
 | `uvicorn` | Runs the server | `node server.js` + nodemon | Every project |
 | `pydantic-settings` | Reads and checks settings from `.env` | dotenv + a Zod env check | Every project |
+| `sqlalchemy` | ORM: work with tables as Python classes | Prisma / Sequelize | When using a database |
+| `psycopg[binary]` | PostgreSQL driver | `pg` | When using a database |
+| `alembic` | Database migrations | Prisma Migrate | When using a database |
 | `pytest` | Runs tests | Vitest / Jest | Development only |
 | `pytest-cov` | Shows how much code the tests cover | `jest --coverage` | Development only |
 | `httpx2` | Needed by FastAPI's `TestClient` for API tests | Supertest | Development only |
@@ -202,7 +231,44 @@ Activate the virtual environment first.
 
 pip does not remove the dependencies that came with it. They stay in `.venv` until you uninstall them too.
 
-## 4. npm to Python
+## 4. Database commands
+
+These use a local PostgreSQL. `alembic` commands need the virtual environment.
+
+**Start PostgreSQL**
+
+The Windows installer sets it up as a service that starts with the computer. This shows if it is running.
+
+```powershell
+Get-Service *postgres*
+```
+
+macOS with Homebrew (not tested here): `brew services start postgresql@16`
+
+Linux (not tested here): `sudo systemctl start postgresql`
+
+**Create a database**
+
+Makes an empty database. Make one for the app and one for the tests, so tests never touch real data. Add `-h` and `-p` if the host or port is different.
+
+```powershell
+createdb -U postgres my_app_dev
+createdb -U postgres my_app_test
+```
+
+**Migrations**
+
+| Command | What it does and why |
+|---|---|
+| `alembic revision --autogenerate -m "create notes table"` | Compares the models with the database and writes a migration file. Always read the file before applying it |
+| `alembic upgrade head` | Applies all new migrations. Run it after creating one or pulling new code |
+| `alembic downgrade -1` | Undoes the last migration. Dropping a table also deletes its data |
+| `alembic current` | Shows which migration the database is on |
+| `alembic history` | Lists all migrations |
+
+After creating a migration, run `ruff check --fix .` and `ruff format .`, because Alembic does not write it in our code style.
+
+## 5. npm to Python
 
 | npm | Python |
 |---|---|
@@ -215,10 +281,12 @@ pip does not remove the dependencies that came with it. They stay in `.venv` unt
 | `npm ls --all` | `python -m pip freeze` |
 | `npm run dev` | `uvicorn app.main:app --reload` |
 | `npm test` | `pytest` |
+| `npx prisma migrate dev --create-only --name x` | `alembic revision --autogenerate -m "x"` |
+| `npx prisma migrate deploy` | `alembic upgrade head` |
 | `npx eslint .` | `ruff check .` |
 | `npx prettier --write .` | `ruff format .` |
 
-## 5. Common problems
+## 6. Common problems
 
 ### Tests show "Using `httpx` with `starlette.testclient` is deprecated"
 
@@ -232,3 +300,14 @@ python -m pip install httpx2
 ```
 
 Then replace the `httpx` line in `requirements-dev.txt` with `httpx2` and its version.
+
+### Ruff puts `from alembic import ...` in the wrong import group
+
+**Why:** the `alembic/` folder has the same name as the package, so Ruff thinks it is our own code.
+
+**Fix:** add this to `pyproject.toml`:
+
+```toml
+[tool.ruff.lint.isort]
+known-third-party = ["alembic"]
+```

@@ -8,3 +8,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+# Our alembic/ folder has the same name as the package.
+known-third-party = ["alembic"]
