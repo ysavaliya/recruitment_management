@@ -43,8 +43,11 @@ class ApplicationStatusUpdate(BaseModel):
     note: StatusNote | None = None
 
 
-class ApplicationListQuery(PaginationQuery):
+class JobApplicationListQuery(PaginationQuery):
     status: ApplicationStatus | None = None
+
+
+class ApplicationListQuery(JobApplicationListQuery):
     job_id: int | None = None
     candidate_id: int | None = None
 
@@ -96,3 +99,9 @@ class ApplicationHistoryResponse(BaseModel):
     to_status: ApplicationStatus
     note: str | None
     created_at: datetime
+
+
+class JobApplicationSummary(BaseModel):
+    job_id: int
+    total: int
+    by_status: dict[ApplicationStatus, int]

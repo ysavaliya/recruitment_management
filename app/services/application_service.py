@@ -14,9 +14,10 @@ from app.schemas.application import (
     ApplicationListQuery,
     ApplicationStatusUpdate,
     ApplyRequest,
+    JobApplicationListQuery,
 )
 from app.services.candidate_service import get_candidate_by_email, get_candidate_by_id
-from app.services.job_service import get_open_job_for_change
+from app.services.job_service import get_job_by_id, get_open_job_for_change
 
 # Where an application can go from each status. Rejected and selected are final.
 ALLOWED_STATUS_CHANGES = {
@@ -135,6 +136,41 @@ def list_applications(db: Session, query: ApplicationListQuery) -> tuple[list[Ap
         .limit(query.limit)
     )
     return list(applications), total
+
+
+def list_job_applications(
+    db: Session, job_id: int, query: JobApplicationListQuery
+) -> tuple[list[Application], int]:
+    """Return one page of a job's applications, newest first, and the total number of matches."""
+    get_job_by_id(db, job_id)
+    return list_applications(db, ApplicationListQuery(job_id=job_id, **query.model_dump()))
+
+
+def list_candidate_applications(db: Session, candidate_id: int) -> list[Application]:
+    """Return all applications of a candidate, newest first."""
+    get_candidate_by_id(db, candidate_id)
+    applications = db.scalars(
+        select(Application)
+        .where(Application.candidate_id == candidate_id)
+        .options(joinedload(Application.job), joinedload(Application.candidate))
+        .order_by(Application.id.desc())
+    )
+    return list(applications)
+
+
+def count_job_applications(db: Session, job_id: int) -> dict[ApplicationStatus, int]:
+    """Count a job's applications in each status, including statuses with none."""
+    get_job_by_id(db, job_id)
+    rows = db.execute(
+        select(Application.status, func.count())
+        .where(Application.job_id == job_id)
+        .group_by(Application.status)
+    )
+    # The query returns only statuses that have applications, so start from zero for all.
+    counts = dict.fromkeys(ApplicationStatus, 0)
+    for status, count in rows:
+        counts[status] = count
+    return counts
 
 
 def cancel_scheduled_interviews(db: Session, application_id: int) -> None:

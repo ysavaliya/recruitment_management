@@ -17,6 +17,7 @@ A company manages job openings, candidates, applications and interviews through 
 - One candidate can apply for a job only once
 - Change the status of an application and see its full history
 - Schedule, reschedule and cancel interviews, and add feedback
+- Track applications by job and by candidate, with a summary for each job
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -86,7 +87,8 @@ A company manages job openings, candidates, applications and interviews through 
 │   ├── test_errors.py     # Error format tests
 │   ├── test_health.py     # Health check tests
 │   ├── test_interviews.py # Interview tests
-│   └── test_jobs.py       # Job tests
+│   ├── test_jobs.py       # Job tests
+│   └── test_tracking.py   # Tests for tracking by job and candidate
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
 ├── docker-compose.yml     # PostgreSQL in Docker
@@ -319,10 +321,13 @@ ruff format .
 | GET | `/api/v1/jobs/{job_id}` | View a job |
 | PATCH | `/api/v1/jobs/{job_id}` | Update only the fields you send |
 | POST | `/api/v1/jobs/{job_id}/close` | Close a job |
+| GET | `/api/v1/jobs/{job_id}/applications` | Applications for a job, newest first |
+| GET | `/api/v1/jobs/{job_id}/summary` | Number of applications in each status |
 | POST | `/api/v1/candidates` | Add a candidate |
 | GET | `/api/v1/candidates` | List candidates, newest first |
 | GET | `/api/v1/candidates/{candidate_id}` | View a candidate |
 | PATCH | `/api/v1/candidates/{candidate_id}` | Update only the fields you send |
+| GET | `/api/v1/candidates/{candidate_id}/applications` | All applications of a candidate, newest first |
 | POST | `/api/v1/jobs/{job_id}/apply` | A candidate applies for a job (public) |
 | POST | `/api/v1/applications` | HR adds an application for an existing candidate |
 | GET | `/api/v1/applications` | List applications, newest first |
@@ -367,6 +372,24 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 | `status` | One application status |
 | `job_id`, `candidate_id` | Only applications of this job or candidate |
 | `page`, `limit` | Same as for jobs |
+
+`GET /api/v1/jobs/{job_id}/applications` accepts `status`, `page` and `limit`.
+
+`GET /api/v1/jobs/{job_id}/summary` returns every status, including the ones with zero:
+
+```json
+{
+  "job_id": 1,
+  "total": 3,
+  "by_status": {
+    "applied": 2,
+    "under_review": 0,
+    "shortlisted": 1,
+    "rejected": 0,
+    "selected": 0
+  }
+}
+```
 
 ### How the public apply API works
 
@@ -432,6 +455,6 @@ Every error has the same shape:
 ## Current limitations
 
 - No emails or calendar invites are sent for interviews.
-- Next: more tracking APIs and sample data.
+- Next: sample data.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - There is no login. All APIs are open, so do not deploy this app publicly.

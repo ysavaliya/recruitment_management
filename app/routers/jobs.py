@@ -6,7 +6,13 @@ from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
 from app.models.job import Job
-from app.schemas.application import ApplyRequest, ApplyResponse
+from app.schemas.application import (
+    ApplicationListItem,
+    ApplyRequest,
+    ApplyResponse,
+    JobApplicationListQuery,
+    JobApplicationSummary,
+)
 from app.schemas.common import PaginatedResponse
 from app.schemas.job import JobCreate, JobListQuery, JobResponse, JobUpdate
 from app.services import application_service, job_service
@@ -51,3 +57,17 @@ def apply_for_job(job_id: int, data: ApplyRequest, db: DbSession) -> ApplyRespon
         status=application.status,
         applied_at=application.created_at,
     )
+
+
+@router.get("/{job_id}/applications")
+def list_job_applications(
+    job_id: int, query: Annotated[JobApplicationListQuery, Query()], db: DbSession
+) -> PaginatedResponse[ApplicationListItem]:
+    applications, total = application_service.list_job_applications(db, job_id, query)
+    return PaginatedResponse(items=applications, total=total, page=query.page, limit=query.limit)
+
+
+@router.get("/{job_id}/summary")
+def get_job_summary(job_id: int, db: DbSession) -> JobApplicationSummary:
+    counts = application_service.count_job_applications(db, job_id)
+    return JobApplicationSummary(job_id=job_id, total=sum(counts.values()), by_status=counts)
