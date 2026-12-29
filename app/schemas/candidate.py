@@ -8,7 +8,6 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
-    EmailStr,
     Field,
     HttpUrl,
     StringConstraints,
@@ -17,6 +16,7 @@ from pydantic import (
 )
 
 from app.schemas.common import (
+    Email,
     ExperienceYears,
     FilterText,
     PaginationQuery,
@@ -39,8 +39,6 @@ def clean_phone(phone: str) -> str:
     return phone
 
 
-# EmailStr already trims spaces.
-Email = Annotated[EmailStr, AfterValidator(str.lower)]
 Phone = Annotated[str, AfterValidator(clean_phone)]
 Education = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 ResumeSummary = Annotated[

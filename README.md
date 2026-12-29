@@ -2,7 +2,7 @@
 
 A backend API to manage the hiring process in one place.
 
-This project is built in small steps. Right now it can manage job openings, candidates and applications, and track the status of each application. Interviews come next.
+This project is built in small steps. It can manage job openings, candidates, applications and interviews, and track the status of each application.
 
 ## Problem statement
 
@@ -16,6 +16,7 @@ A company manages job openings, candidates, applications and interviews through 
 - Candidates can apply for a job, and HR can add applications
 - One candidate can apply for a job only once
 - Change the status of an application and see its full history
+- Schedule, reschedule and cancel interviews, and add feedback
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -50,20 +51,24 @@ A company manages job openings, candidates, applications and interviews through 
 │   ├── models/
 │   │   ├── application.py # The applications and application_history tables
 │   │   ├── candidate.py   # The candidates table
+│   │   ├── interview.py   # The interviews table
 │   │   └── job.py         # The jobs table
 │   ├── schemas/
 │   │   ├── application.py # Application request and response shapes
 │   │   ├── candidate.py   # Candidate request and response shapes
 │   │   ├── common.py      # Shared shapes: errors, pagination, skills
+│   │   ├── interview.py   # Interview request and response shapes
 │   │   └── job.py         # Job request and response shapes
 │   ├── services/
 │   │   ├── application_service.py # Application rules and queries
 │   │   ├── candidate_service.py   # Candidate rules and queries
+│   │   ├── interview_service.py   # Interview rules and queries
 │   │   └── job_service.py         # Job rules and queries
 │   └── routers/
 │       ├── applications.py # Application APIs for HR
 │       ├── candidates.py  # Candidate APIs
 │       ├── health.py      # Health check API
+│       ├── interviews.py  # APIs for one interview
 │       └── jobs.py        # Job APIs and the public apply API
 ├── alembic/
 │   ├── env.py             # Connects Alembic to the app
@@ -80,6 +85,7 @@ A company manages job openings, candidates, applications and interviews through 
 │   ├── test_database.py   # Database setup tests
 │   ├── test_errors.py     # Error format tests
 │   ├── test_health.py     # Health check tests
+│   ├── test_interviews.py # Interview tests
 │   └── test_jobs.py       # Job tests
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
@@ -171,12 +177,27 @@ If anything fails on the way, `app/core/errors.py` builds the error response.
 | `note` | text | Optional |
 | `created_at` | time with timezone | UTC |
 
+**interviews**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `application_id` | integer | Links to `applications` |
+| `round_name` | text | |
+| `scheduled_at` | time with timezone | UTC |
+| `duration_minutes` | integer | 5 to 480. Default 60 |
+| `interviewer_name`, `interviewer_email` | text | |
+| `status` | text | `scheduled`, `completed` or `cancelled` |
+| `feedback` | text | Optional |
+| `created_at`, `updated_at` | time with timezone | UTC |
+
 How they connect:
 
 ```text
 jobs       1 ──── many  applications
 candidates 1 ──── many  applications
 applications 1 ── many  application_history
+applications 1 ── many  interviews
 ```
 
 ## Setup
@@ -308,6 +329,12 @@ ruff format .
 | GET | `/api/v1/applications/{application_id}` | View an application with its job and candidate |
 | PATCH | `/api/v1/applications/{application_id}/status` | Change the status, with an optional note |
 | GET | `/api/v1/applications/{application_id}/history` | Status history, oldest first |
+| POST | `/api/v1/applications/{application_id}/interviews` | Schedule an interview |
+| GET | `/api/v1/applications/{application_id}/interviews` | Interviews of an application, earliest first |
+| GET | `/api/v1/interviews/{interview_id}` | View an interview |
+| PATCH | `/api/v1/interviews/{interview_id}` | Update or reschedule |
+| POST | `/api/v1/interviews/{interview_id}/cancel` | Cancel an interview |
+| POST | `/api/v1/interviews/{interview_id}/feedback` | Add feedback |
 
 A closed job cannot be edited, closed again or receive new applications. Jobs cannot be deleted.
 
@@ -348,6 +375,17 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 - Known email: the existing candidate is used and the profile does not change. The new resume link is saved only on the application.
 - The response has only the application id, job title, status and applied time.
 
+### Interview rules
+
+- An interview can be scheduled only for a `shortlisted` application.
+- `scheduled_at` must be in the future and have a timezone, such as `2027-01-15T10:00:00+05:30`.
+- `duration_minutes` is optional. The default is 60.
+- An interviewer cannot have two `scheduled` interviews that overlap. The email identifies the interviewer.
+- A candidate cannot have two `scheduled` interviews that overlap, even for different jobs. To change the interviewer, update the existing interview.
+- An interview can start exactly when another one ends.
+- Only a `scheduled` interview can be updated, cancelled or given feedback.
+- Adding feedback makes the interview `completed`. It does not change the application status.
+
 You can try every API at http://127.0.0.1:8000/docs.
 
 ## Application status flow
@@ -360,6 +398,7 @@ applied ──> under_review ──> shortlisted ──> selected
 
 - `selected` and `rejected` are final.
 - Any other move returns 409.
+- When an application becomes `selected` or `rejected`, its `scheduled` interviews are cancelled.
 - Every change is saved in the history, together with the note.
 - Applications of a closed job can still move forward.
 
@@ -392,6 +431,7 @@ Every error has the same shape:
 
 ## Current limitations
 
-- There are no interviews yet. They come next.
+- No emails or calendar invites are sent for interviews.
+- Next: more tracking APIs and sample data.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - There is no login. All APIs are open, so do not deploy this app publicly.

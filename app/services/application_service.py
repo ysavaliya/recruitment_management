@@ -1,12 +1,13 @@
 """Business rules and database queries for applications."""
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.errors import ConflictError, NotFoundError
 from app.models.application import Application, ApplicationHistory, ApplicationStatus
 from app.models.candidate import Candidate
+from app.models.interview import Interview, InterviewStatus
 from app.models.job import Job
 from app.schemas.application import (
     ApplicationCreate,
@@ -25,6 +26,7 @@ ALLOWED_STATUS_CHANGES = {
     ApplicationStatus.REJECTED: set(),
     ApplicationStatus.SELECTED: set(),
 }
+FINAL_STATUSES = {ApplicationStatus.REJECTED, ApplicationStatus.SELECTED}
 
 
 def build_duplicate_error() -> ConflictError:
@@ -135,6 +137,18 @@ def list_applications(db: Session, query: ApplicationListQuery) -> tuple[list[Ap
     return list(applications), total
 
 
+def cancel_scheduled_interviews(db: Session, application_id: int) -> None:
+    """Cancel the interviews that are no longer needed, without committing."""
+    db.execute(
+        update(Interview)
+        .where(
+            Interview.application_id == application_id,
+            Interview.status == InterviewStatus.SCHEDULED,
+        )
+        .values(status=InterviewStatus.CANCELLED)
+    )
+
+
 def change_application_status(
     db: Session, application_id: int, data: ApplicationStatusUpdate
 ) -> Application:
@@ -157,6 +171,8 @@ def change_application_status(
             note=data.note,
         )
     )
+    if data.status in FINAL_STATUSES:
+        cancel_scheduled_interviews(db, application.id)
     db.commit()
     return application
 

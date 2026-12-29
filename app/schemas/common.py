@@ -2,10 +2,12 @@
 
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 FilterText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+# EmailStr already trims spaces.
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
 # One decimal place is allowed, such as 2.5.
 ExperienceYears = Annotated[float, Field(ge=0, le=60, multiple_of=0.1, allow_inf_nan=False)]
 

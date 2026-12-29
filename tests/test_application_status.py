@@ -7,18 +7,16 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services import application_service
-from tests.helpers import build_candidate_data, create_job, get_error_fields
+from tests.helpers import (
+    STEPS_TO_STATUS,
+    build_candidate_data,
+    create_application_with_status,
+    create_job,
+    get_error_fields,
+)
 
 APPLICATION_URL = "/api/v1/applications/1"
 
-# The moves needed to bring a new application to each status.
-STEPS_TO_STATUS = {
-    "applied": [],
-    "under_review": ["under_review"],
-    "shortlisted": ["under_review", "shortlisted"],
-    "rejected": ["rejected"],
-    "selected": ["under_review", "shortlisted", "selected"],
-}
 ALLOWED_MOVES = {
     ("applied", "under_review"),
     ("applied", "rejected"),
@@ -33,13 +31,6 @@ BLOCKED_MOVES = [move for move in ALL_MOVES if move not in ALLOWED_MOVES]
 
 def change_status(client: TestClient, status: str, **extra: Any) -> Any:
     return client.patch(f"{APPLICATION_URL}/status", json={"status": status, **extra})
-
-
-def create_application_with_status(client: TestClient, status: str) -> None:
-    job = create_job(client)
-    client.post(f"/api/v1/jobs/{job['id']}/apply", json=build_candidate_data())
-    for step in STEPS_TO_STATUS[status]:
-        assert change_status(client, step).status_code == 200
 
 
 def get_history(client: TestClient) -> list[dict[str, Any]]:

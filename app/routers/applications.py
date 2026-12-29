@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
 from app.models.application import Application, ApplicationHistory
+from app.models.interview import Interview
 from app.schemas.application import (
     ApplicationCreate,
     ApplicationHistoryResponse,
@@ -15,7 +16,8 @@ from app.schemas.application import (
     ApplicationStatusUpdate,
 )
 from app.schemas.common import PaginatedResponse
-from app.services import application_service
+from app.schemas.interview import InterviewCreate, InterviewResponse
+from app.services import application_service, interview_service
 
 router = APIRouter(prefix="/applications", tags=["Applications"])
 
@@ -48,3 +50,17 @@ def change_application_status(
 @router.get("/{application_id}/history", response_model=list[ApplicationHistoryResponse])
 def get_application_history(application_id: int, db: DbSession) -> list[ApplicationHistory]:
     return application_service.get_application_history(db, application_id)
+
+
+@router.post(
+    "/{application_id}/interviews",
+    response_model=InterviewResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def schedule_interview(application_id: int, data: InterviewCreate, db: DbSession) -> Interview:
+    return interview_service.schedule_interview(db, application_id, data)
+
+
+@router.get("/{application_id}/interviews", response_model=list[InterviewResponse])
+def list_application_interviews(application_id: int, db: DbSession) -> list[Interview]:
+    return interview_service.list_application_interviews(db, application_id)
