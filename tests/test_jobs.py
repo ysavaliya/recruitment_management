@@ -5,36 +5,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-JOBS_URL = "/api/v1/jobs"
-
-
-def build_job_data(**changes: Any) -> dict[str, Any]:
-    data = {
-        "title": "Backend Developer",
-        "department": "Engineering",
-        "description": "Build and maintain our APIs.",
-        "required_skills": ["Python", "SQL"],
-        "min_experience_years": 2,
-        "location": "Ahmedabad",
-    }
-    return data | changes
-
-
-def create_job(client: TestClient, **changes: Any) -> dict[str, Any]:
-    response = client.post(JOBS_URL, json=build_job_data(**changes))
-    assert response.status_code == 201
-    return response.json()
+from tests.helpers import JOBS_URL, build_job_data, create_job, get_error_fields
 
 
 def get_titles(client: TestClient, **params: Any) -> list[str]:
     response = client.get(JOBS_URL, params=params)
     assert response.status_code == 200
     return [job["title"] for job in response.json()["items"]]
-
-
-def get_error_fields(response: Any) -> list[str]:
-    assert response.status_code == 422
-    return [detail["field"] for detail in response.json()["error"]["details"]]
 
 
 def test_create_job_returns_an_open_job(client: TestClient) -> None:

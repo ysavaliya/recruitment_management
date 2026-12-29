@@ -44,6 +44,11 @@ def get_candidate_by_id(db: Session, candidate_id: int) -> Candidate:
     return candidate
 
 
+def get_candidate_by_email(db: Session, email: str) -> Candidate | None:
+    """Return the candidate with this lowercase email, or None."""
+    return db.scalar(select(Candidate).where(Candidate.email == email))
+
+
 def build_search_filter(search: str) -> ColumnElement[bool]:
     """Match part of the name, email or phone."""
     matches = [

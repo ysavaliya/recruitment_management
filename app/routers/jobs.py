@@ -6,9 +6,10 @@ from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
 from app.models.job import Job
+from app.schemas.application import ApplyRequest, ApplyResponse
 from app.schemas.common import PaginatedResponse
 from app.schemas.job import JobCreate, JobListQuery, JobResponse, JobUpdate
-from app.services import job_service
+from app.services import application_service, job_service
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
@@ -39,3 +40,14 @@ def update_job(job_id: int, data: JobUpdate, db: DbSession) -> Job:
 @router.post("/{job_id}/close", response_model=JobResponse)
 def close_job(job_id: int, db: DbSession) -> Job:
     return job_service.close_job(db, job_id)
+
+
+@router.post("/{job_id}/apply", status_code=status.HTTP_201_CREATED)
+def apply_for_job(job_id: int, data: ApplyRequest, db: DbSession) -> ApplyResponse:
+    application = application_service.apply_for_job(db, job_id, data)
+    return ApplyResponse(
+        application_id=application.id,
+        job_title=application.job.title,
+        status=application.status,
+        applied_at=application.created_at,
+    )

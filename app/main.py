@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.errors import register_error_handlers
-from app.routers import candidates, health, jobs
+from app.routers import applications, candidates, health, jobs
 from app.schemas.common import ErrorResponse
 
 app = FastAPI(
@@ -18,3 +18,4 @@ register_error_handlers(app)
 app.include_router(health.router)
 app.include_router(jobs.router, prefix="/api/v1")
 app.include_router(candidates.router, prefix="/api/v1")
+app.include_router(applications.router, prefix="/api/v1")

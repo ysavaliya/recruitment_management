@@ -2,7 +2,7 @@
 
 A backend API to manage the hiring process in one place.
 
-This project is built in small steps. Right now it can manage job openings and candidates. Applications and interviews come next.
+This project is built in small steps. Right now it can manage job openings, candidates and applications. Status changes and interviews come next.
 
 ## Problem statement
 
@@ -13,6 +13,8 @@ A company manages job openings, candidates, applications and interviews through 
 - Create, view, update and close job openings
 - Search and filter jobs, with pagination
 - Add, view, update and search candidates
+- Candidates can apply for a job, and HR can add applications
+- One candidate can apply for a job only once
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -45,19 +47,23 @@ A company manages job openings, candidates, applications and interviews through 
 │   │   ├── database.py    # Database connection and session
 │   │   └── errors.py      # Custom errors and error handlers
 │   ├── models/
+│   │   ├── application.py # The applications and application_history tables
 │   │   ├── candidate.py   # The candidates table
 │   │   └── job.py         # The jobs table
 │   ├── schemas/
+│   │   ├── application.py # Application request and response shapes
 │   │   ├── candidate.py   # Candidate request and response shapes
 │   │   ├── common.py      # Shared shapes: errors, pagination, skills
 │   │   └── job.py         # Job request and response shapes
 │   ├── services/
-│   │   ├── candidate_service.py # Candidate rules and queries
-│   │   └── job_service.py       # Job rules and queries
+│   │   ├── application_service.py # Application rules and queries
+│   │   ├── candidate_service.py   # Candidate rules and queries
+│   │   └── job_service.py         # Job rules and queries
 │   └── routers/
+│       ├── applications.py # Application APIs for HR
 │       ├── candidates.py  # Candidate APIs
 │       ├── health.py      # Health check API
-│       └── jobs.py        # Job APIs
+│       └── jobs.py        # Job APIs and the public apply API
 ├── alembic/
 │   ├── env.py             # Connects Alembic to the app
 │   ├── script.py.mako     # Template for new migrations
@@ -66,6 +72,8 @@ A company manages job openings, candidates, applications and interviews through 
 │   └── setup-guide.md     # Notes for starting any FastAPI project
 ├── tests/
 │   ├── conftest.py        # Shared test setup
+│   ├── helpers.py         # Helpers shared by the tests
+│   ├── test_applications.py # Application tests
 │   ├── test_candidates.py # Candidate tests
 │   ├── test_database.py   # Database setup tests
 │   ├── test_errors.py     # Error format tests
@@ -137,7 +145,37 @@ If anything fails on the way, `app/core/errors.py` builds the error response.
 | `resume_url`, `resume_summary` | text | Optional |
 | `created_at`, `updated_at` | time with timezone | UTC |
 
-The two tables are not connected yet. Applications will connect them.
+**applications**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `job_id` | integer | Links to `jobs` |
+| `candidate_id` | integer | Links to `candidates` |
+| `status` | text | `applied`, `under_review`, `shortlisted`, `rejected` or `selected` |
+| `resume_url` | text | Optional. The resume sent for this job |
+| `created_at`, `updated_at` | time with timezone | UTC |
+
+`job_id` and `candidate_id` are unique together.
+
+**application_history**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `application_id` | integer | Links to `applications` |
+| `from_status` | text | Empty for the first row |
+| `to_status` | text | |
+| `note` | text | Optional |
+| `created_at` | time with timezone | UTC |
+
+How they connect:
+
+```text
+jobs       1 ──── many  applications
+candidates 1 ──── many  applications
+applications 1 ── many  application_history
+```
 
 ## Setup
 
@@ -262,8 +300,12 @@ ruff format .
 | GET | `/api/v1/candidates` | List candidates, newest first |
 | GET | `/api/v1/candidates/{candidate_id}` | View a candidate |
 | PATCH | `/api/v1/candidates/{candidate_id}` | Update only the fields you send |
+| POST | `/api/v1/jobs/{job_id}/apply` | A candidate applies for a job (public) |
+| POST | `/api/v1/applications` | HR adds an application for an existing candidate |
+| GET | `/api/v1/applications` | List applications, newest first |
+| GET | `/api/v1/applications/{application_id}` | View an application with its job and candidate |
 
-A closed job cannot be edited or closed again. Jobs cannot be deleted.
+A closed job cannot be edited, closed again or receive new applications. Jobs cannot be deleted.
 
 Two candidates cannot have the same email. Send `null` to clear `resume_url` or `resume_summary`.
 
@@ -286,6 +328,21 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 | `skill` | One full skill name, ignoring upper and lower case |
 | `min_experience` | At least this many years, such as `2` or `2.5` |
 | `page`, `limit` | Same as for jobs |
+
+`GET /api/v1/applications` accepts:
+
+| Parameter | Meaning |
+|---|---|
+| `status` | One application status |
+| `job_id`, `candidate_id` | Only applications of this job or candidate |
+| `page`, `limit` | Same as for jobs |
+
+### How the public apply API works
+
+- `resume_url` is required.
+- New email: the candidate, the application and its first history row are saved together. If one fails, nothing is saved.
+- Known email: the existing candidate is used and the profile does not change. The new resume link is saved only on the application.
+- The response has only the application id, job title, status and applied time.
 
 You can try every API at http://127.0.0.1:8000/docs.
 
@@ -316,6 +373,6 @@ Every error has the same shape:
 
 ## Current limitations
 
-- Only job openings and candidates are ready. Applications and interviews come next.
+- An application always stays `applied` for now. Status changes, history and interviews come next.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - There is no login. All APIs are open, so do not deploy this app publicly.

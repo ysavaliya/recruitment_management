@@ -5,38 +5,18 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-CANDIDATES_URL = "/api/v1/candidates"
-
-
-def build_candidate_data(**changes: Any) -> dict[str, Any]:
-    data = {
-        "name": "Asha Patel",
-        "email": "asha@example.com",
-        "phone": "+919876543210",
-        "education": "B.Tech in Computer Science",
-        "experience_years": 3,
-        "skills": ["Python", "SQL"],
-        "resume_url": "https://example.com/resumes/asha.pdf",
-        "resume_summary": "Backend developer.",
-    }
-    return data | changes
-
-
-def create_candidate(client: TestClient, **changes: Any) -> dict[str, Any]:
-    response = client.post(CANDIDATES_URL, json=build_candidate_data(**changes))
-    assert response.status_code == 201
-    return response.json()
+from tests.helpers import (
+    CANDIDATES_URL,
+    build_candidate_data,
+    create_candidate,
+    get_error_fields,
+)
 
 
 def get_names(client: TestClient, **params: Any) -> list[str]:
     response = client.get(CANDIDATES_URL, params=params)
     assert response.status_code == 200
     return [candidate["name"] for candidate in response.json()["items"]]
-
-
-def get_error_fields(response: Any) -> list[str]:
-    assert response.status_code == 422
-    return [detail["field"] for detail in response.json()["error"]["details"]]
 
 
 def test_create_candidate_returns_the_candidate(client: TestClient) -> None:
