@@ -21,7 +21,7 @@ A company manages job openings, candidates, applications and interviews through 
 | FastAPI | Web framework |
 | Uvicorn | Runs the server |
 | pydantic-settings | Reads `.env` |
-| pytest, pytest-cov, httpx | Tests and coverage |
+| pytest, pytest-cov, httpx2 | Tests and coverage |
 | Ruff | Lint and format |
 
 ## Project structure
@@ -34,6 +34,8 @@ A company manages job openings, candidates, applications and interviews through 
 │   │   └── config.py      # Reads settings from .env
 │   └── routers/
 │       └── health.py      # Health check API
+├── docs/
+│   └── setup-guide.md     # Notes for starting any FastAPI project
 ├── tests/
 │   ├── conftest.py        # Shared test setup
 │   └── test_health.py     # Health check test
@@ -50,6 +52,7 @@ A company manages job openings, candidates, applications and interviews through 
 | Add or change an API endpoint | `app/routers/` |
 | Add a setting | `app/core/config.py` and `.env.example` |
 | Add a test | `tests/` |
+| See how to start a new FastAPI project | `docs/setup-guide.md` |
 
 ## How a request flows
 
