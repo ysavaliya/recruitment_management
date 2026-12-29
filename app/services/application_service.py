@@ -31,6 +31,7 @@ FINAL_STATUSES = {ApplicationStatus.REJECTED, ApplicationStatus.SELECTED}
 
 
 def build_duplicate_error() -> ConflictError:
+    """Return the 409 error for a second application to the same job."""
     return ConflictError(
         "DUPLICATE_APPLICATION", "This candidate has already applied for this job."
     )

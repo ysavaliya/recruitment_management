@@ -2,11 +2,20 @@
 
 A backend API to manage the hiring process in one place.
 
-This project is built in small steps. It can manage job openings, candidates, applications and interviews, and track the status of each application.
+It covers the full process: create a job, receive applications, review candidates, run interviews and record the final result.
 
 ## Problem statement
 
 A company manages job openings, candidates, applications and interviews through spreadsheets and emails. This makes recruitment hard to track. They need one central system for the whole process.
+
+## Our solution
+
+One API that keeps all recruitment data in one database:
+
+- HR creates jobs, and candidates apply with a resume link.
+- HR moves each application through clear steps, from `applied` to `selected` or `rejected`.
+- The system checks the rules. For example, it blocks a second application for the same job, and two interviews at the same time for one person.
+- Every status change is saved, so the full history of an application is always available.
 
 ## Features
 
@@ -77,6 +86,8 @@ A company manages job openings, candidates, applications and interviews through 
 │   └── versions/          # Migration files
 ├── docs/
 │   └── setup-guide.md     # Notes for starting any FastAPI project
+├── scripts/
+│   └── seed.py            # Adds sample data
 ├── tests/
 │   ├── conftest.py        # Shared test setup
 │   ├── helpers.py         # Helpers shared by the tests
@@ -85,9 +96,11 @@ A company manages job openings, candidates, applications and interviews through 
 │   ├── test_candidates.py # Candidate tests
 │   ├── test_database.py   # Database setup tests
 │   ├── test_errors.py     # Error format tests
+│   ├── test_full_flow.py  # The whole process in one test
 │   ├── test_health.py     # Health check tests
 │   ├── test_interviews.py # Interview tests
 │   ├── test_jobs.py       # Job tests
+│   ├── test_seed.py       # Sample data test
 │   └── test_tracking.py   # Tests for tracking by job and candidate
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
@@ -109,6 +122,7 @@ A company manages job openings, candidates, applications and interviews through 
 | Change the database connection | `app/core/database.py` |
 | Add a custom error or change the error format | `app/core/errors.py` |
 | See the migrations | `alembic/versions/` |
+| Change the sample data | `scripts/seed.py` |
 | Add a test | `tests/` |
 | See how to start a new FastAPI project | `docs/setup-guide.md` |
 
@@ -295,6 +309,14 @@ After changing a model, create a new migration and read it before applying it:
 alembic revision --autogenerate -m "describe the change"
 ```
 
+## Add sample data
+
+```bash
+python -m scripts.seed
+```
+
+This adds 3 jobs, 3 candidates, 5 applications and 2 interviews to the database in `DATABASE_URL`. It adds only what is missing, so you can run it again without creating duplicates.
+
 ## Run the tests
 
 PostgreSQL must be running. The tests apply the migrations to the test database by themselves.
@@ -452,9 +474,15 @@ Every error has the same shape:
 | 500 | Unexpected error. The real error is only in the server log |
 | 503 | The database is down |
 
-## Current limitations
+## Current limitations and what comes next
 
-- No emails or calendar invites are sent for interviews.
-- Next: sample data.
+**Limitations**
+
+- **There is no login, and the HR APIs are open to everyone. Do not deploy this app publicly like this.**
 - Resume files cannot be uploaded. We store a link and a short summary.
-- There is no login. All APIs are open, so do not deploy this app publicly.
+- No emails or calendar invites are sent.
+
+**What comes next**
+
+- Login, roles and permissions
+- A frontend

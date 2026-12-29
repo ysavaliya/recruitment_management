@@ -86,6 +86,8 @@ def test_interview_time_is_saved_in_utc(client: TestClient) -> None:
         ("scheduled_at", "2090-01-15T10:00:00"),
         ("scheduled_at", "2020-01-15T10:00:00Z"),
         ("scheduled_at", "tomorrow"),
+        ("scheduled_at", "9999-12-31T23:59:00Z"),
+        ("scheduled_at", "9999-12-31T22:00:00-12:00"),
         ("duration_minutes", 4),
         ("duration_minutes", 481),
         ("duration_minutes", "long"),

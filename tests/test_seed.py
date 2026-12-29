@@ -1,0 +1,37 @@
+"""Tests for the sample data script."""
+
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from app.core.database import Base, SessionLocal
+from scripts.seed import seed
+
+
+def count_rows() -> dict[str, int]:
+    with SessionLocal() as db:
+        return {
+            table.name: db.scalar(select(func.count()).select_from(table))
+            for table in Base.metadata.sorted_tables
+        }
+
+
+def run_seed() -> None:
+    with SessionLocal() as db:
+        seed(db)
+
+
+def test_seed_twice_does_not_create_duplicates(client: TestClient) -> None:
+    run_seed()
+    first_count = count_rows()
+
+    run_seed()
+
+    assert count_rows() == first_count
+    assert first_count == {
+        "jobs": 3,
+        "candidates": 3,
+        "applications": 5,
+        "application_history": 12,
+        "interviews": 2,
+    }
+    assert client.get("/api/v1/jobs", params={"status": "closed"}).json()["total"] == 1

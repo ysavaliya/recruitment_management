@@ -21,6 +21,9 @@ from app.schemas.common import Email, ShortText, reject_null, require_one_field
 def check_future(value: datetime) -> datetime:
     if value <= datetime.now(UTC):
         raise ValueError("The interview time must be in the future.")
+    # Python and PostgreSQL cannot handle times after the year 9999.
+    if value.year >= 9999:
+        raise ValueError("The interview time is too far in the future.")
     return value
 
 

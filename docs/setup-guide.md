@@ -217,6 +217,7 @@ Activate the virtual environment first.
 | `ruff check --fix .` | Finds problems and fixes the simple ones |
 | `ruff format .` | Formats the code |
 | `ruff format --check .` | Checks the format without changing files |
+| `python -m scripts.seed` | Runs `scripts/seed.py`. `-m` starts from the project folder, so the script can import `app`. Like `npm run seed` |
 | `python -m pip check` | Checks that installed packages work together |
 
 **Add a package**
