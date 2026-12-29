@@ -5,12 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
-from app.models.application import Application
+from app.models.application import Application, ApplicationHistory
 from app.schemas.application import (
     ApplicationCreate,
+    ApplicationHistoryResponse,
     ApplicationListItem,
     ApplicationListQuery,
     ApplicationResponse,
+    ApplicationStatusUpdate,
 )
 from app.schemas.common import PaginatedResponse
 from app.services import application_service
@@ -34,3 +36,15 @@ def list_applications(
 @router.get("/{application_id}", response_model=ApplicationResponse)
 def get_application(application_id: int, db: DbSession) -> Application:
     return application_service.get_application_by_id(db, application_id)
+
+
+@router.patch("/{application_id}/status", response_model=ApplicationResponse)
+def change_application_status(
+    application_id: int, data: ApplicationStatusUpdate, db: DbSession
+) -> Application:
+    return application_service.change_application_status(db, application_id, data)
+
+
+@router.get("/{application_id}/history", response_model=list[ApplicationHistoryResponse])
+def get_application_history(application_id: int, db: DbSession) -> list[ApplicationHistory]:
+    return application_service.get_application_history(db, application_id)

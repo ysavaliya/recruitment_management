@@ -8,9 +8,23 @@ from app.core.errors import ConflictError, NotFoundError
 from app.models.application import Application, ApplicationHistory, ApplicationStatus
 from app.models.candidate import Candidate
 from app.models.job import Job
-from app.schemas.application import ApplicationCreate, ApplicationListQuery, ApplyRequest
+from app.schemas.application import (
+    ApplicationCreate,
+    ApplicationListQuery,
+    ApplicationStatusUpdate,
+    ApplyRequest,
+)
 from app.services.candidate_service import get_candidate_by_email, get_candidate_by_id
 from app.services.job_service import get_open_job_for_change
+
+# Where an application can go from each status. Rejected and selected are final.
+ALLOWED_STATUS_CHANGES = {
+    ApplicationStatus.APPLIED: {ApplicationStatus.UNDER_REVIEW, ApplicationStatus.REJECTED},
+    ApplicationStatus.UNDER_REVIEW: {ApplicationStatus.SHORTLISTED, ApplicationStatus.REJECTED},
+    ApplicationStatus.SHORTLISTED: {ApplicationStatus.SELECTED, ApplicationStatus.REJECTED},
+    ApplicationStatus.REJECTED: set(),
+    ApplicationStatus.SELECTED: set(),
+}
 
 
 def build_duplicate_error() -> ConflictError:
@@ -85,9 +99,9 @@ def create_application(db: Session, data: ApplicationCreate) -> Application:
     return save_application(db, job, candidate, resume_url)
 
 
-def get_application_by_id(db: Session, application_id: int) -> Application:
-    """Return the application, or raise a 404 error."""
-    application = db.get(Application, application_id)
+def get_application_by_id(db: Session, application_id: int, lock: bool = False) -> Application:
+    """Return the application, or raise a 404 error. Use lock=True before changing it."""
+    application = db.get(Application, application_id, with_for_update=lock)
     if application is None:
         raise NotFoundError("APPLICATION_NOT_FOUND", "Application not found.")
     return application
@@ -119,3 +133,34 @@ def list_applications(db: Session, query: ApplicationListQuery) -> tuple[list[Ap
         .limit(query.limit)
     )
     return list(applications), total
+
+
+def change_application_status(
+    db: Session, application_id: int, data: ApplicationStatusUpdate
+) -> Application:
+    """Move the application to an allowed status and save the change in its history."""
+    # The lock makes a second change wait, so it is checked against the newest status.
+    application = get_application_by_id(db, application_id, lock=True)
+    old_status = application.status
+    if data.status not in ALLOWED_STATUS_CHANGES[old_status]:
+        raise ConflictError(
+            "INVALID_STATUS_CHANGE",
+            f"An application cannot move from {old_status} to {data.status}.",
+        )
+
+    application.status = data.status
+    db.add(
+        ApplicationHistory(
+            application_id=application.id,
+            from_status=old_status,
+            to_status=data.status,
+            note=data.note,
+        )
+    )
+    db.commit()
+    return application
+
+
+def get_application_history(db: Session, application_id: int) -> list[ApplicationHistory]:
+    """Return every status change of the application, oldest first."""
+    return get_application_by_id(db, application_id).history

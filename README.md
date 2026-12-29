@@ -2,7 +2,7 @@
 
 A backend API to manage the hiring process in one place.
 
-This project is built in small steps. Right now it can manage job openings, candidates and applications. Status changes and interviews come next.
+This project is built in small steps. Right now it can manage job openings, candidates and applications, and track the status of each application. Interviews come next.
 
 ## Problem statement
 
@@ -15,6 +15,7 @@ A company manages job openings, candidates, applications and interviews through 
 - Add, view, update and search candidates
 - Candidates can apply for a job, and HR can add applications
 - One candidate can apply for a job only once
+- Change the status of an application and see its full history
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -74,6 +75,7 @@ A company manages job openings, candidates, applications and interviews through 
 │   ├── conftest.py        # Shared test setup
 │   ├── helpers.py         # Helpers shared by the tests
 │   ├── test_applications.py # Application tests
+│   ├── test_application_status.py # Status and history tests
 │   ├── test_candidates.py # Candidate tests
 │   ├── test_database.py   # Database setup tests
 │   ├── test_errors.py     # Error format tests
@@ -304,6 +306,8 @@ ruff format .
 | POST | `/api/v1/applications` | HR adds an application for an existing candidate |
 | GET | `/api/v1/applications` | List applications, newest first |
 | GET | `/api/v1/applications/{application_id}` | View an application with its job and candidate |
+| PATCH | `/api/v1/applications/{application_id}/status` | Change the status, with an optional note |
+| GET | `/api/v1/applications/{application_id}/history` | Status history, oldest first |
 
 A closed job cannot be edited, closed again or receive new applications. Jobs cannot be deleted.
 
@@ -346,6 +350,21 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 
 You can try every API at http://127.0.0.1:8000/docs.
 
+## Application status flow
+
+```text
+applied ──> under_review ──> shortlisted ──> selected
+   │              │               │
+   └──────────────┴───────────────┴──> rejected
+```
+
+- `selected` and `rejected` are final.
+- Any other move returns 409.
+- Every change is saved in the history, together with the note.
+- Applications of a closed job can still move forward.
+
+The allowed moves are in `ALLOWED_STATUS_CHANGES` in `app/services/application_service.py`.
+
 ## Error format
 
 Every error has the same shape:
@@ -373,6 +392,6 @@ Every error has the same shape:
 
 ## Current limitations
 
-- An application always stays `applied` for now. Status changes, history and interviews come next.
+- There are no interviews yet. They come next.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - There is no login. All APIs are open, so do not deploy this app publicly.

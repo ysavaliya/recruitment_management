@@ -1,13 +1,16 @@
 """Request and response shapes for applications."""
 
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, HttpUrl
+from pydantic import BaseModel, ConfigDict, HttpUrl, StringConstraints
 
 from app.models.application import ApplicationStatus
 from app.schemas.candidate import CandidateCreate, CandidateResponse
 from app.schemas.common import PaginationQuery
 from app.schemas.job import JobResponse
+
+StatusNote = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
 
 class ApplyRequest(CandidateCreate):
@@ -31,6 +34,13 @@ class ApplicationCreate(BaseModel):
     job_id: int
     candidate_id: int
     resume_url: HttpUrl | None = None
+
+
+class ApplicationStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: ApplicationStatus
+    note: StatusNote | None = None
 
 
 class ApplicationListQuery(PaginationQuery):
@@ -76,3 +86,13 @@ class ApplicationResponse(BaseModel):
     candidate: CandidateResponse
     created_at: datetime
     updated_at: datetime
+
+
+class ApplicationHistoryResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    from_status: ApplicationStatus | None
+    to_status: ApplicationStatus
+    note: str | None
+    created_at: datetime
