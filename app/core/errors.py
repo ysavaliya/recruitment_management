@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException
 
 from app.schemas.common import ErrorBody, ErrorDetail, ErrorResponse
@@ -75,11 +76,21 @@ def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:
 
 
 def handle_validation_error(request: Request, error: RequestValidationError) -> JSONResponse:
-    details = [
-        ErrorDetail(field=get_field_name(item), message=item["msg"]) for item in error.errors()
-    ]
+    details = []
+    for item in error.errors():
+        # Pydantic adds this prefix to the messages from our own validators.
+        message = item["msg"].removeprefix("Value error, ")
+        details.append(ErrorDetail(field=get_field_name(item), message=message))
     return build_error_response(
         status.HTTP_422_UNPROCESSABLE_CONTENT, "VALIDATION_ERROR", "Invalid input.", details
+    )
+
+
+def handle_data_error(request: Request, error: DataError) -> JSONResponse:
+    """Handle values PostgreSQL cannot store, such as text with a null character."""
+    logger.warning("Database rejected a value on %s %s", request.method, request.url.path)
+    return build_error_response(
+        status.HTTP_422_UNPROCESSABLE_CONTENT, "VALIDATION_ERROR", "Invalid input."
     )
 
 
@@ -97,4 +108,5 @@ def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, handle_app_error)
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
+    app.add_exception_handler(DataError, handle_data_error)
     app.add_exception_handler(Exception, handle_unexpected_error)

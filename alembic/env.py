@@ -6,6 +6,9 @@ from alembic import context
 
 from app.core.database import Base, engine
 
+# Alembic only sees tables whose model file is imported.
+from app.models import candidate, job  # noqa: F401
+
 # Without this flag, running migrations inside the tests would turn off the app's loggers.
 fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 

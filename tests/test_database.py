@@ -1,8 +1,10 @@
 """Tests for the database setup."""
 
-from sqlalchemy import inspect, text
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import text
 
-from app.core.database import SessionLocal, engine
+from app.core.database import SessionLocal
 
 
 def test_tests_use_the_test_database() -> None:
@@ -12,5 +14,6 @@ def test_tests_use_the_test_database() -> None:
     assert database_name.endswith("_test")
 
 
-def test_migrations_run_on_the_test_database() -> None:
-    assert inspect(engine).has_table("alembic_version")
+def test_migrations_match_the_models() -> None:
+    # Raises an error if a model changed without a new migration.
+    command.check(Config("alembic.ini"))

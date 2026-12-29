@@ -2,7 +2,7 @@
 
 A backend API to manage the hiring process in one place.
 
-This project is built in small steps. Right now it has the project setup, a database connection, common error handling and a health check.
+This project is built in small steps. Right now it can manage job openings and candidates. Applications and interviews come next.
 
 ## Problem statement
 
@@ -10,6 +10,9 @@ A company manages job openings, candidates, applications and interviews through 
 
 ## Features
 
+- Create, view, update and close job openings
+- Search and filter jobs, with pagination
+- Add, view, update and search candidates
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -26,6 +29,7 @@ A company manages job openings, candidates, applications and interviews through 
 | PostgreSQL | Database |
 | SQLAlchemy 2.0 and psycopg 3 | ORM and database driver |
 | Alembic | Database migrations |
+| Pydantic v2 (with email support) | Validation |
 | pydantic-settings | Reads `.env` |
 | pytest, pytest-cov, httpx2 | Tests and coverage |
 | Ruff | Lint and format |
@@ -40,10 +44,20 @@ A company manages job openings, candidates, applications and interviews through 
 │   │   ├── config.py      # Reads settings from .env
 │   │   ├── database.py    # Database connection and session
 │   │   └── errors.py      # Custom errors and error handlers
+│   ├── models/
+│   │   ├── candidate.py   # The candidates table
+│   │   └── job.py         # The jobs table
 │   ├── schemas/
-│   │   └── common.py      # Shared shapes, such as the error response
+│   │   ├── candidate.py   # Candidate request and response shapes
+│   │   ├── common.py      # Shared shapes: errors, pagination, skills
+│   │   └── job.py         # Job request and response shapes
+│   ├── services/
+│   │   ├── candidate_service.py # Candidate rules and queries
+│   │   └── job_service.py       # Job rules and queries
 │   └── routers/
-│       └── health.py      # Health check API
+│       ├── candidates.py  # Candidate APIs
+│       ├── health.py      # Health check API
+│       └── jobs.py        # Job APIs
 ├── alembic/
 │   ├── env.py             # Connects Alembic to the app
 │   ├── script.py.mako     # Template for new migrations
@@ -52,9 +66,11 @@ A company manages job openings, candidates, applications and interviews through 
 │   └── setup-guide.md     # Notes for starting any FastAPI project
 ├── tests/
 │   ├── conftest.py        # Shared test setup
+│   ├── test_candidates.py # Candidate tests
 │   ├── test_database.py   # Database setup tests
 │   ├── test_errors.py     # Error format tests
-│   └── test_health.py     # Health check tests
+│   ├── test_health.py     # Health check tests
+│   └── test_jobs.py       # Job tests
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
 ├── docker-compose.yml     # PostgreSQL in Docker
@@ -68,6 +84,9 @@ A company manages job openings, candidates, applications and interviews through 
 | I want to | Look in |
 |---|---|
 | Add or change an API endpoint | `app/routers/` |
+| Change a business rule or a query | `app/services/` |
+| Change input validation or a response | `app/schemas/` |
+| Change a table | `app/models/`, then create a migration |
 | Add a setting | `app/core/config.py` and `.env.example` |
 | Change the database connection | `app/core/database.py` |
 | Add a custom error or change the error format | `app/core/errors.py` |
@@ -78,10 +97,47 @@ A company manages job openings, candidates, applications and interviews through 
 ## How a request flows
 
 ```text
-GET /health -> app/main.py -> app/routers/health.py -> app/core/database.py -> PostgreSQL
+Request -> router -> schema validates -> service -> model -> PostgreSQL
 ```
 
+For example, `POST /api/v1/jobs`:
+
+1. `app/routers/jobs.py` receives the request.
+2. `JobCreate` in `app/schemas/job.py` checks the input.
+3. `create_job` in `app/services/job_service.py` applies the rules and saves the job.
+4. `Job` in `app/models/job.py` maps the data to the `jobs` table.
+5. `JobResponse` in `app/schemas/job.py` shapes the response.
+
 If anything fails on the way, `app/core/errors.py` builds the error response.
+
+## Database tables
+
+**jobs**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `title`, `department`, `location` | text | |
+| `description` | text | |
+| `required_skills` | list of text | |
+| `min_experience_years` | integer | 0 to 60 |
+| `status` | text | `open` or `closed` |
+| `created_at`, `updated_at` | time with timezone | UTC |
+
+**candidates**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `name`, `education` | text | |
+| `email` | text | Unique, saved in lowercase |
+| `phone` | text | Saved without spaces and dashes |
+| `experience_years` | integer | 0 to 60 |
+| `skills` | list of text | |
+| `resume_url`, `resume_summary` | text | Optional |
+| `created_at`, `updated_at` | time with timezone | UTC |
+
+The two tables are not connected yet. Applications will connect them.
 
 ## Setup
 
@@ -170,7 +226,11 @@ alembic upgrade head     # Apply all migrations
 alembic current          # Show the current migration
 ```
 
-There are no tables yet, so there are no migration files yet.
+After changing a model, create a new migration and read it before applying it:
+
+```bash
+alembic revision --autogenerate -m "describe the change"
+```
 
 ## Run the tests
 
@@ -193,6 +253,39 @@ ruff format .
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Check the app and database. Returns 503 if the database is down |
+| POST | `/api/v1/jobs` | Create a job. It starts as `open` |
+| GET | `/api/v1/jobs` | List jobs, newest first |
+| GET | `/api/v1/jobs/{job_id}` | View a job |
+| PATCH | `/api/v1/jobs/{job_id}` | Update only the fields you send |
+| POST | `/api/v1/jobs/{job_id}/close` | Close a job |
+| POST | `/api/v1/candidates` | Add a candidate |
+| GET | `/api/v1/candidates` | List candidates, newest first |
+| GET | `/api/v1/candidates/{candidate_id}` | View a candidate |
+| PATCH | `/api/v1/candidates/{candidate_id}` | Update only the fields you send |
+
+A closed job cannot be edited or closed again. Jobs cannot be deleted.
+
+Two candidates cannot have the same email. Send `null` to clear `resume_url` or `resume_summary`.
+
+`GET /api/v1/jobs` accepts:
+
+| Parameter | Meaning |
+|---|---|
+| `status` | `open` or `closed` |
+| `department`, `location` | Full match, ignoring upper and lower case |
+| `search` | Part of the title, ignoring upper and lower case |
+| `page`, `limit` | Default 1 and 20. The highest `limit` is 100 |
+
+`GET /api/v1/candidates` accepts:
+
+| Parameter | Meaning |
+|---|---|
+| `search` | Part of the name, email or phone |
+| `skill` | One full skill name, ignoring upper and lower case |
+| `min_experience` | At least this many years |
+| `page`, `limit` | Same as for jobs |
+
+You can try every API at http://127.0.0.1:8000/docs.
 
 ## Error format
 
@@ -221,5 +314,6 @@ Every error has the same shape:
 
 ## Current limitations
 
-- The database has no tables yet. Job openings, candidates, applications and interviews come next.
+- Only job openings and candidates are ready. Applications and interviews come next.
+- Resume files cannot be uploaded. We store a link and a short summary.
 - There is no login. All APIs are open, so do not deploy this app publicly.

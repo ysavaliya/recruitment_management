@@ -6,6 +6,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from app.core.config import settings
@@ -26,12 +27,21 @@ def get_test_database_url() -> str:
 # The engine is created when the app is imported, so switch the URL before that import.
 settings.database_url = get_test_database_url()
 
+from app.core.database import Base, engine  # noqa: E402
 from app.main import app  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
 def migrate_test_database() -> None:
     command.upgrade(Config("alembic.ini"), "head")
+
+
+@pytest.fixture(autouse=True)
+def clean_tables(migrate_test_database: None) -> None:
+    """Start every test with empty tables."""
+    table_names = ", ".join(table.name for table in Base.metadata.sorted_tables)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
 
 
 @pytest.fixture

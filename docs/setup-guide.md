@@ -191,6 +191,7 @@ The commands are in section 4.
 | `fastapi` | Web framework, with validation and API docs | Express / NestJS | Every project |
 | `uvicorn` | Runs the server | `node server.js` + nodemon | Every project |
 | `pydantic-settings` | Reads and checks settings from `.env` | dotenv + a Zod env check | Every project |
+| `pydantic[email]` | Adds email validation (`EmailStr`) to Pydantic. Plain `pydantic` comes with FastAPI | `z.string().email()` in Zod | When you validate emails |
 | `sqlalchemy` | ORM: work with tables as Python classes | Prisma / Sequelize | When using a database |
 | `psycopg[binary]` | PostgreSQL driver | `pg` | When using a database |
 | `alembic` | Database migrations | Prisma Migrate | When using a database |
@@ -223,6 +224,8 @@ Activate the virtual environment first.
 1. `python -m pip install <name>` installs it.
 2. `python -m pip freeze` shows its version.
 3. Add `<name>==<version>` to the right requirements file.
+
+Some packages have optional extras in square brackets, such as `"pydantic[email]"`. Use quotes around them in the terminal, and keep the brackets in the requirements file.
 
 **Remove a package**
 
@@ -265,6 +268,7 @@ createdb -U postgres my_app_test
 | `alembic downgrade -1` | Undoes the last migration. Dropping a table also deletes its data |
 | `alembic current` | Shows which migration the database is on |
 | `alembic history` | Lists all migrations |
+| `alembic check` | Fails if a model changed but has no migration yet |
 
 After creating a migration, run `ruff check --fix .` and `ruff format .`, because Alembic does not write it in our code style.
 
