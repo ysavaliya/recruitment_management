@@ -6,7 +6,8 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstra
 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 FilterText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
-ExperienceYears = Annotated[int, Field(ge=0, le=60)]
+# One decimal place is allowed, such as 2.5.
+ExperienceYears = Annotated[float, Field(ge=0, le=60, multiple_of=0.1, allow_inf_nan=False)]
 
 
 class ErrorDetail(BaseModel):

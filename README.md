@@ -120,7 +120,7 @@ If anything fails on the way, `app/core/errors.py` builds the error response.
 | `title`, `department`, `location` | text | |
 | `description` | text | |
 | `required_skills` | list of text | |
-| `min_experience_years` | integer | 0 to 60 |
+| `min_experience_years` | decimal | 0 to 60, with one decimal place |
 | `status` | text | `open` or `closed` |
 | `created_at`, `updated_at` | time with timezone | UTC |
 
@@ -132,7 +132,7 @@ If anything fails on the way, `app/core/errors.py` builds the error response.
 | `name`, `education` | text | |
 | `email` | text | Unique, saved in lowercase |
 | `phone` | text | Saved without spaces and dashes |
-| `experience_years` | integer | 0 to 60 |
+| `experience_years` | decimal | 0 to 60, with one decimal place |
 | `skills` | list of text | |
 | `resume_url`, `resume_summary` | text | Optional |
 | `created_at`, `updated_at` | time with timezone | UTC |
@@ -267,6 +267,8 @@ A closed job cannot be edited or closed again. Jobs cannot be deleted.
 
 Two candidates cannot have the same email. Send `null` to clear `resume_url` or `resume_summary`.
 
+Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 years 3 months is `2.3` (rounded). Text such as `2+` is not accepted.
+
 `GET /api/v1/jobs` accepts:
 
 | Parameter | Meaning |
@@ -282,7 +284,7 @@ Two candidates cannot have the same email. Send `null` to clear `resume_url` or 
 |---|---|
 | `search` | Part of the name, email or phone |
 | `skill` | One full skill name, ignoring upper and lower case |
-| `min_experience` | At least this many years |
+| `min_experience` | At least this many years, such as `2` or `2.5` |
 | `page`, `limit` | Same as for jobs |
 
 You can try every API at http://127.0.0.1:8000/docs.

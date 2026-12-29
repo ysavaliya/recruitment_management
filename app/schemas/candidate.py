@@ -94,7 +94,7 @@ class CandidateResponse(BaseModel):
     email: str
     phone: str
     education: str
-    experience_years: int
+    experience_years: float
     skills: list[str]
     resume_url: str | None
     resume_summary: str | None

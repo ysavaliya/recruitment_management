@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Text, func
+from sqlalchemy import DateTime, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,7 +17,7 @@ class Candidate(Base):
     email: Mapped[str] = mapped_column(String(320), unique=True)
     phone: Mapped[str] = mapped_column(String(16))
     education: Mapped[str] = mapped_column(String(200))
-    experience_years: Mapped[int]
+    experience_years: Mapped[float] = mapped_column(Numeric(3, 1, asdecimal=False))
     skills: Mapped[list[str]] = mapped_column(ARRAY(Text))
     resume_url: Mapped[str | None] = mapped_column(Text)
     resume_summary: Mapped[str | None] = mapped_column(Text)

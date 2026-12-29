@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, String, Text, func
+from sqlalchemy import DateTime, Enum, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,7 +27,7 @@ class Job(Base):
     department: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text)
     required_skills: Mapped[list[str]] = mapped_column(ARRAY(Text))
-    min_experience_years: Mapped[int]
+    min_experience_years: Mapped[float] = mapped_column(Numeric(3, 1, asdecimal=False))
     location: Mapped[str] = mapped_column(String(100))
     # SQLAlchemy saves enum names (OPEN) by default. values_callable makes it save "open".
     status: Mapped[JobStatus] = mapped_column(

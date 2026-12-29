@@ -70,7 +70,7 @@ class JobResponse(BaseModel):
     department: str
     description: str
     required_skills: list[str]
-    min_experience_years: int
+    min_experience_years: float
     location: str
     status: JobStatus
     created_at: datetime

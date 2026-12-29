@@ -95,7 +95,10 @@ def test_create_candidate_requires_field(client: TestClient, field: str) -> None
         ("phone", "98+76543210"),
         ("education", "a" * 201),
         ("experience_years", -1),
-        ("experience_years", 61),
+        ("experience_years", 60.1),
+        ("experience_years", 2.55),
+        ("experience_years", "2+"),
+        ("experience_years", "NaN"),
         ("resume_url", "not a link"),
         ("resume_url", "ftp://example.com/resume.pdf"),
         ("resume_summary", "a" * 2001),
@@ -106,6 +109,13 @@ def test_create_candidate_rejects_invalid_field(client: TestClient, field: str, 
     response = client.post(CANDIDATES_URL, json=build_candidate_data(**{field: value}))
 
     assert get_error_fields(response) == [field]
+
+
+@pytest.mark.parametrize("years", [0, 0.1, 2.3, 2.5, 60])
+def test_candidate_experience_can_have_one_decimal_place(client: TestClient, years: float) -> None:
+    candidate = create_candidate(client, experience_years=years)
+
+    assert candidate["experience_years"] == years
 
 
 def test_two_candidates_cannot_have_the_same_email(client: TestClient) -> None:
@@ -164,8 +174,18 @@ def test_filter_by_skill_and_experience(client: TestClient) -> None:
     assert client.get(CANDIDATES_URL, params={"skill": "figma"}).json()["total"] == 1
 
 
+def test_minimum_experience_filter_compares_decimals(client: TestClient) -> None:
+    create_candidate(client, name="Two", email="a@example.com", experience_years=2.3)
+    create_candidate(client, name="Ten", email="b@example.com", experience_years=10)
+
+    assert get_names(client, min_experience=2) == ["Ten", "Two"]
+    assert get_names(client, min_experience=2.3) == ["Ten", "Two"]
+    assert get_names(client, min_experience=2.5) == ["Ten"]
+
+
 @pytest.mark.parametrize(
-    ("param", "value"), [("limit", 101), ("min_experience", -1), ("unknown", "x")]
+    ("param", "value"),
+    [("limit", 101), ("min_experience", -1), ("min_experience", "2+"), ("unknown", "x")],
 )
 def test_list_candidates_rejects_invalid_query(client: TestClient, param: str, value: Any) -> None:
     assert get_error_fields(client.get(CANDIDATES_URL, params={param: value})) == [param]

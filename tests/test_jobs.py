@@ -68,7 +68,9 @@ def test_create_job_cleans_text_and_skills(client: TestClient) -> None:
         ("location", "a" * 101),
         ("description", "a" * 5001),
         ("min_experience_years", -1),
-        ("min_experience_years", 61),
+        ("min_experience_years", 60.1),
+        ("min_experience_years", 2.55),
+        ("min_experience_years", "2+"),
         ("required_skills", "Python"),
         ("status", "closed"),
         ("unknown", "value"),
@@ -86,6 +88,13 @@ def test_create_job_requires_every_field(client: TestClient, field: str) -> None
     del data[field]
 
     assert get_error_fields(client.post(JOBS_URL, json=data)) == [field]
+
+
+@pytest.mark.parametrize("years", [0, 0.1, 1.5, 2.3, 60])
+def test_job_experience_can_have_one_decimal_place(client: TestClient, years: float) -> None:
+    job = create_job(client, min_experience_years=years)
+
+    assert job["min_experience_years"] == years
 
 
 def test_text_that_postgres_cannot_store_returns_422(client: TestClient) -> None:
