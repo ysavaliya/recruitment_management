@@ -25,7 +25,7 @@ class Base(DeclarativeBase):
 
 
 def get_db() -> Generator[Session]:
-    """Give one session to a request and close it when the request ends."""
+    """Give one session to a request. Closing it also rolls back anything not committed."""
     with SessionLocal() as db:
         yield db
 

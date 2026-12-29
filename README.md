@@ -2,7 +2,7 @@
 
 A backend API to manage the hiring process in one place.
 
-This project is built in small steps. Right now it has the project setup, a database connection and a health check.
+This project is built in small steps. Right now it has the project setup, a database connection, common error handling and a health check.
 
 ## Problem statement
 
@@ -12,6 +12,7 @@ A company manages job openings, candidates, applications and interviews through 
 
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
+- One error format for every API
 - Tests that run on a separate test database
 - Interactive API docs (Swagger)
 
@@ -37,7 +38,10 @@ A company manages job openings, candidates, applications and interviews through 
 │   ├── main.py            # Creates the app and connects routers
 │   ├── core/
 │   │   ├── config.py      # Reads settings from .env
-│   │   └── database.py    # Database connection and session
+│   │   ├── database.py    # Database connection and session
+│   │   └── errors.py      # Custom errors and error handlers
+│   ├── schemas/
+│   │   └── common.py      # Shared shapes, such as the error response
 │   └── routers/
 │       └── health.py      # Health check API
 ├── alembic/
@@ -49,6 +53,7 @@ A company manages job openings, candidates, applications and interviews through 
 ├── tests/
 │   ├── conftest.py        # Shared test setup
 │   ├── test_database.py   # Database setup tests
+│   ├── test_errors.py     # Error format tests
 │   └── test_health.py     # Health check tests
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
@@ -65,6 +70,7 @@ A company manages job openings, candidates, applications and interviews through 
 | Add or change an API endpoint | `app/routers/` |
 | Add a setting | `app/core/config.py` and `.env.example` |
 | Change the database connection | `app/core/database.py` |
+| Add a custom error or change the error format | `app/core/errors.py` |
 | See the migrations | `alembic/versions/` |
 | Add a test | `tests/` |
 | See how to start a new FastAPI project | `docs/setup-guide.md` |
@@ -74,6 +80,8 @@ A company manages job openings, candidates, applications and interviews through 
 ```text
 GET /health -> app/main.py -> app/routers/health.py -> app/core/database.py -> PostgreSQL
 ```
+
+If anything fails on the way, `app/core/errors.py` builds the error response.
 
 ## Setup
 
@@ -185,6 +193,31 @@ ruff format .
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Check the app and database. Returns 503 if the database is down |
+
+## Error format
+
+Every error has the same shape:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Invalid input.",
+    "details": [{ "field": "name", "message": "Field required" }]
+  }
+}
+```
+
+`details` is empty for all errors except invalid input.
+
+| Status | When |
+|---|---|
+| 404 | Record or route not found |
+| 405 | Wrong HTTP method for the route |
+| 409 | Duplicate record, or an action not allowed in the current state |
+| 422 | Invalid input |
+| 500 | Unexpected error. The real error is only in the server log |
+| 503 | The database is down |
 
 ## Current limitations
 

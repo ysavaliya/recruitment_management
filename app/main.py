@@ -1,10 +1,18 @@
-"""Creates the FastAPI app and connects the routers."""
+"""Creates the FastAPI app and connects the routers and error handlers."""
 
 from fastapi import FastAPI
 
 from app.core.config import settings
+from app.core.errors import register_error_handlers
 from app.routers import health
+from app.schemas.common import ErrorResponse
 
-app = FastAPI(title=settings.app_name)
+app = FastAPI(
+    title=settings.app_name,
+    # Shows our error shape in /docs instead of FastAPI's own.
+    responses={"default": {"model": ErrorResponse, "description": "Error"}},
+)
+
+register_error_handlers(app)
 
 app.include_router(health.router)

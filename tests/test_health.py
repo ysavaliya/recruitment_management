@@ -30,4 +30,10 @@ def test_health_returns_503_when_database_is_down(client: TestClient) -> None:
     response = client.get("/health")
 
     assert response.status_code == 503
-    assert response.json() == {"status": "error", "database": "down"}
+    assert response.json() == {
+        "error": {
+            "code": "DATABASE_UNAVAILABLE",
+            "message": "The database is not available.",
+            "details": [],
+        }
+    }
