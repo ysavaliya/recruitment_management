@@ -2,9 +2,12 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
 from tests.helpers import build_candidate_data, create_job
+
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
 
 
 def test_full_recruitment_flow(client: TestClient) -> None:

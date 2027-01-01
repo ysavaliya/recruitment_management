@@ -15,7 +15,13 @@ from pydantic import (
 )
 
 from app.models.interview import InterviewStatus
-from app.schemas.common import Email, ShortText, reject_null, require_one_field
+from app.schemas.common import (
+    Email,
+    PaginationQuery,
+    ShortText,
+    reject_null,
+    require_one_field,
+)
 
 
 def check_future(value: datetime) -> datetime:
@@ -60,6 +66,10 @@ class InterviewFeedback(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     feedback: Feedback
+
+
+class MyInterviewListQuery(PaginationQuery):
+    status: InterviewStatus | None = None
 
 
 class InterviewResponse(BaseModel):

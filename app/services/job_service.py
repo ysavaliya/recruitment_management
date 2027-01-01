@@ -16,11 +16,24 @@ def create_job(db: Session, data: JobCreate) -> Job:
     return job
 
 
+def build_job_not_found_error() -> NotFoundError:
+    """Return the 404 error for a missing job."""
+    return NotFoundError("JOB_NOT_FOUND", "Job not found.")
+
+
 def get_job_by_id(db: Session, job_id: int) -> Job:
     """Return the job, or raise a 404 error."""
     job = db.get(Job, job_id)
     if job is None:
-        raise NotFoundError("JOB_NOT_FOUND", "Job not found.")
+        raise build_job_not_found_error()
+    return job
+
+
+def get_visible_job(db: Session, job_id: int, can_see_closed: bool) -> Job:
+    """Return the job. People who cannot see closed jobs get a 404 error for them."""
+    job = get_job_by_id(db, job_id)
+    if job.status == JobStatus.CLOSED and not can_see_closed:
+        raise build_job_not_found_error()
     return job
 
 
@@ -29,7 +42,7 @@ def get_open_job_for_change(db: Session, job_id: int) -> Job:
     # The lock makes a second request wait, so nobody can edit a job while it is being closed.
     job = db.get(Job, job_id, with_for_update=True)
     if job is None:
-        raise NotFoundError("JOB_NOT_FOUND", "Job not found.")
+        raise build_job_not_found_error()
     if job.status == JobStatus.CLOSED:
         raise ConflictError("JOB_CLOSED", "This job is closed.")
     return job
@@ -50,9 +63,11 @@ def build_job_filters(query: JobListQuery) -> list[ColumnElement[bool]]:
     return filters
 
 
-def list_jobs(db: Session, query: JobListQuery) -> tuple[list[Job], int]:
+def list_jobs(db: Session, query: JobListQuery, can_see_closed: bool) -> tuple[list[Job], int]:
     """Return one page of jobs, newest first, and the total number of matches."""
     filters = build_job_filters(query)
+    if not can_see_closed:
+        filters.append(Job.status == JobStatus.OPEN)
     total = db.scalar(select(func.count()).select_from(Job).where(*filters))
     jobs = db.scalars(
         select(Job)

@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.core.database import Base, SessionLocal
 from scripts.seed import seed
+from tests.helpers import create_user, get_auth_headers
 
 
 def count_rows() -> dict[str, int]:
@@ -36,4 +37,10 @@ def test_seed_twice_does_not_create_duplicates(client: TestClient) -> None:
         "users": 0,
         "refresh_tokens": 0,
     }
-    assert client.get("/api/v1/jobs", params={"status": "closed"}).json()["total"] == 1
+
+    # Only HR can see the closed job.
+    create_user("hr@example.com")
+    response = client.get(
+        "/api/v1/jobs?status=closed", headers=get_auth_headers(client, "hr@example.com")
+    )
+    assert response.json()["total"] == 1

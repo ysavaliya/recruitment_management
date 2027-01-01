@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 
 from tests.helpers import JOBS_URL, build_job_data, create_job, get_error_fields
 
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
+
 
 def get_titles(client: TestClient, **params: Any) -> list[str]:
     response = client.get(JOBS_URL, params=params)

@@ -27,8 +27,10 @@ def get_test_database_url() -> str:
 # The engine is created when the app is imported, so switch the URL before that import.
 settings.database_url = get_test_database_url()
 
-from app.core.database import Base, engine  # noqa: E402
+from app.core.database import Base, SessionLocal, engine  # noqa: E402
+from app.core.security import create_access_token  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models.user import User, UserRole, UserStatus  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -49,3 +51,20 @@ def client() -> Generator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def logged_in_as_hr(client: TestClient) -> None:
+    """Make the client send an HR token. It skips the login API to keep the tests fast."""
+    user = User(
+        name="HR User",
+        email="hr@example.com",
+        password_hash="not used",
+        role=UserRole.HR,
+        status=UserStatus.ACTIVE,
+    )
+    with SessionLocal() as db:
+        db.add(user)
+        db.commit()
+        token = create_access_token(user.id, user.token_version)
+    client.headers["Authorization"] = f"Bearer {token}"

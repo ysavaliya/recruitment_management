@@ -17,6 +17,8 @@ from tests.helpers import (
     get_error_fields,
 )
 
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
+
 APPLICATIONS_URL = "/api/v1/applications"
 
 
@@ -321,5 +323,5 @@ def test_list_applications_does_not_run_a_query_per_row(client: TestClient) -> N
     finally:
         event.remove(engine, "before_cursor_execute", save_query)
 
-    # One query counts the rows and one loads the page.
-    assert len(queries) == 2
+    # One query loads the logged-in user, one counts the rows and one loads the page.
+    assert len(queries) == 3

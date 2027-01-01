@@ -30,6 +30,7 @@ One API that keeps all recruitment data in one database:
 - Staff can sign up, log in, log out and change their password
 - A script creates the first admin
 - Admins approve and disable users, change roles and reset passwords
+- Each role can use only the APIs it needs, and interviewers see only their own interviews
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -116,6 +117,7 @@ One API that keeps all recruitment data in one database:
 │   ├── test_interviews.py # Interview tests
 │   ├── test_jobs.py       # Job tests
 │   ├── test_login.py      # Login, token and password tests
+│   ├── test_permissions.py  # Tests for who can use each API
 │   ├── test_seed.py       # Sample data test
 │   ├── test_signup.py     # Signup and create_admin tests
 │   ├── test_tracking.py   # Tests for tracking by job and candidate
@@ -403,43 +405,46 @@ ruff format .
 
 ## API list
 
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/health` | Check the app and database. Returns 503 if the database is down |
-| POST | `/api/v1/auth/signup` | Ask for a staff account |
-| POST | `/api/v1/auth/login` | Get an access token and a refresh token |
-| POST | `/api/v1/auth/refresh` | Swap a refresh token for new tokens |
-| POST | `/api/v1/auth/logout` | End this session |
-| GET | `/api/v1/auth/me` | View my account (needs login) |
-| POST | `/api/v1/auth/change-password` | Change my password (needs login) |
-| GET | `/api/v1/users` | List users, newest first (admin) |
-| GET | `/api/v1/users/{user_id}` | View a user (admin) |
-| PATCH | `/api/v1/users/{user_id}` | Approve, disable or change the role (admin) |
-| POST | `/api/v1/users/{user_id}/reset-password` | Set a temporary password (admin) |
-| POST | `/api/v1/jobs` | Create a job. It starts as `open` |
-| GET | `/api/v1/jobs` | List jobs, newest first |
-| GET | `/api/v1/jobs/{job_id}` | View a job |
-| PATCH | `/api/v1/jobs/{job_id}` | Update only the fields you send |
-| POST | `/api/v1/jobs/{job_id}/close` | Close a job |
-| GET | `/api/v1/jobs/{job_id}/applications` | Applications for a job, newest first |
-| GET | `/api/v1/jobs/{job_id}/summary` | Number of applications in each status |
-| POST | `/api/v1/candidates` | Add a candidate |
-| GET | `/api/v1/candidates` | List candidates, newest first |
-| GET | `/api/v1/candidates/{candidate_id}` | View a candidate |
-| PATCH | `/api/v1/candidates/{candidate_id}` | Update only the fields you send |
-| GET | `/api/v1/candidates/{candidate_id}/applications` | All applications of a candidate, newest first |
-| POST | `/api/v1/jobs/{job_id}/apply` | A candidate applies for a job (public) |
-| POST | `/api/v1/applications` | HR adds an application for an existing candidate |
-| GET | `/api/v1/applications` | List applications, newest first |
-| GET | `/api/v1/applications/{application_id}` | View an application with its job and candidate |
-| PATCH | `/api/v1/applications/{application_id}/status` | Change the status, with an optional note |
-| GET | `/api/v1/applications/{application_id}/history` | Status history, oldest first |
-| POST | `/api/v1/applications/{application_id}/interviews` | Schedule an interview |
-| GET | `/api/v1/applications/{application_id}/interviews` | Interviews of an application, earliest first |
-| GET | `/api/v1/interviews/{interview_id}` | View an interview |
-| PATCH | `/api/v1/interviews/{interview_id}` | Update or reschedule |
-| POST | `/api/v1/interviews/{interview_id}/cancel` | Cancel an interview |
-| POST | `/api/v1/interviews/{interview_id}/feedback` | Add feedback |
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | `/health` | Public | Check the app and database. Returns 503 if the database is down |
+| POST | `/api/v1/auth/signup` | Public | Ask for a staff account |
+| POST | `/api/v1/auth/login` | Public | Get an access token and a refresh token |
+| POST | `/api/v1/auth/refresh` | Public | Swap a refresh token for new tokens |
+| POST | `/api/v1/auth/logout` | Public | End this session |
+| GET | `/api/v1/auth/me` | Logged in | View my account |
+| POST | `/api/v1/auth/change-password` | Logged in | Change my password |
+| GET | `/api/v1/users` | Admin | List users, newest first |
+| GET | `/api/v1/users/{user_id}` | Admin | View a user |
+| PATCH | `/api/v1/users/{user_id}` | Admin | Approve, disable or change the role |
+| POST | `/api/v1/users/{user_id}/reset-password` | Admin | Set a temporary password |
+| POST | `/api/v1/jobs` | HR | Create a job. It starts as `open` |
+| GET | `/api/v1/jobs` | Public (open jobs), HR | List jobs, newest first |
+| GET | `/api/v1/jobs/{job_id}` | Public (open jobs), HR | View a job |
+| PATCH | `/api/v1/jobs/{job_id}` | HR | Update only the fields you send |
+| POST | `/api/v1/jobs/{job_id}/close` | HR | Close a job |
+| GET | `/api/v1/jobs/{job_id}/applications` | HR | Applications for a job, newest first |
+| GET | `/api/v1/jobs/{job_id}/summary` | HR | Number of applications in each status |
+| POST | `/api/v1/candidates` | HR | Add a candidate |
+| GET | `/api/v1/candidates` | HR | List candidates, newest first |
+| GET | `/api/v1/candidates/{candidate_id}` | HR | View a candidate |
+| PATCH | `/api/v1/candidates/{candidate_id}` | HR | Update only the fields you send |
+| GET | `/api/v1/candidates/{candidate_id}/applications` | HR | All applications of a candidate, newest first |
+| POST | `/api/v1/jobs/{job_id}/apply` | Public | A candidate applies for a job |
+| POST | `/api/v1/applications` | HR | HR adds an application for an existing candidate |
+| GET | `/api/v1/applications` | HR | List applications, newest first |
+| GET | `/api/v1/applications/{application_id}` | HR, interviewer (own) | View an application with its job and candidate |
+| PATCH | `/api/v1/applications/{application_id}/status` | HR | Change the status, with an optional note |
+| GET | `/api/v1/applications/{application_id}/history` | HR | Status history, oldest first |
+| POST | `/api/v1/applications/{application_id}/interviews` | HR | Schedule an interview |
+| GET | `/api/v1/applications/{application_id}/interviews` | HR | Interviews of an application, earliest first |
+| GET | `/api/v1/interviews/mine` | Logged in | My interviews, latest first |
+| GET | `/api/v1/interviews/{interview_id}` | HR, interviewer (own) | View an interview |
+| PATCH | `/api/v1/interviews/{interview_id}` | HR | Update or reschedule |
+| POST | `/api/v1/interviews/{interview_id}/cancel` | HR | Cancel an interview |
+| POST | `/api/v1/interviews/{interview_id}/feedback` | HR, interviewer (own) | Add feedback |
+
+**Who:** an admin can also do everything HR can do. "Own" means the interviewer email of the interview is the user's email.
 
 A closed job cannot be edited, closed again or receive new applications. Jobs cannot be deleted.
 
@@ -510,6 +515,15 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 - Admins cannot change their own role or status, so there is always one active admin.
 - If a user forgets the password, an admin sets a temporary one. The user can only view the account and change the password until it is changed.
 
+### Who can see what
+
+- Without login, people see only open jobs and can apply. A closed job returns 404.
+- An interviewer sees only their own interviews, and can add feedback to them.
+- An interviewer can view an application while they have an interview in it that is not cancelled.
+- Any other application or interview returns 404 for an interviewer, so they cannot find out that it exists.
+- If HR changes the interviewer, the old interviewer loses access at once.
+- The interviewer's account must use the same email as the interview.
+
 ### How login works
 
 1. `POST /auth/login` returns an access token (15 minutes) and a refresh token (7 days).
@@ -538,6 +552,8 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 - An interview can start exactly when another one ends.
 - Only a `scheduled` interview can be updated, cancelled or given feedback.
 - Adding feedback makes the interview `completed`. It does not change the application status.
+
+`GET /api/v1/interviews/mine` accepts `status`, `page` and `limit`.
 
 `GET /api/v1/users` accepts `status`, `role`, `search` (part of the name or email), `page` and `limit`.
 
@@ -590,12 +606,12 @@ Every error has the same shape:
 
 **Limitations**
 
-- **The HR APIs do not check login yet, so they are open to everyone. Do not deploy this app publicly like this.**
+- **Wrong passwords and public requests are not limited yet, so someone can keep guessing. Do not deploy this app publicly like this.**
 - There is no "forgot password" email, because the app sends no emails.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - No emails or calendar invites are sent.
 
 **What comes next**
 
-- Roles and permissions on all APIs, and limits on wrong passwords
+- Limits on wrong passwords and on the number of requests
 - A frontend

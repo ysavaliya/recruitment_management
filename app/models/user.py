@@ -16,6 +16,10 @@ class UserRole(StrEnum):
     INTERVIEWER = "interviewer"
 
 
+# Admins can do everything HR can do.
+HR_ROLES = (UserRole.ADMIN, UserRole.HR)
+
+
 class UserStatus(StrEnum):
     PENDING = "pending"
     ACTIVE = "active"

@@ -12,6 +12,8 @@ from tests.helpers import (
     get_error_fields,
 )
 
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
+
 
 def get_names(client: TestClient, **params: Any) -> list[str]:
     response = client.get(CANDIDATES_URL, params=params)

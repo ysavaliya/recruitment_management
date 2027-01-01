@@ -16,6 +16,8 @@ from tests.helpers import (
     get_error_fields,
 )
 
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
+
 
 def apply(client: TestClient, job_id: int, email: str) -> int:
     response = client.post(f"{JOBS_URL}/{job_id}/apply", json=build_candidate_data(email=email))
@@ -169,5 +171,5 @@ def test_candidate_applications_does_not_run_a_query_per_row(client: TestClient)
     finally:
         event.remove(engine, "before_cursor_execute", save_query)
 
-    # One query finds the candidate and one loads the applications.
-    assert len(queries) == 2
+    # One query loads the logged-in user, one finds the candidate and one loads the applications.
+    assert len(queries) == 3

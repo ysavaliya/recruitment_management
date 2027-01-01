@@ -1,10 +1,11 @@
-"""Candidate endpoints."""
+"""Candidate endpoints. Only HR and admins can use them."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
+from app.core.guards import HR_ONLY
 from app.models.application import Application
 from app.models.candidate import Candidate
 from app.schemas.application import ApplicationListItem
@@ -17,7 +18,7 @@ from app.schemas.candidate import (
 from app.schemas.common import PaginatedResponse
 from app.services import application_service, candidate_service
 
-router = APIRouter(prefix="/candidates", tags=["Candidates"])
+router = APIRouter(prefix="/candidates", tags=["Candidates"], dependencies=HR_ONLY)
 
 
 @router.post("", response_model=CandidateResponse, status_code=status.HTTP_201_CREATED)

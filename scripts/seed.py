@@ -9,6 +9,7 @@ from app.core.database import SessionLocal
 from app.models.application import Application, ApplicationStatus
 from app.models.candidate import Candidate
 from app.models.job import Job, JobStatus
+from app.models.user import User, UserRole
 from app.schemas.application import ApplicationCreate, ApplicationStatusUpdate
 from app.schemas.candidate import CandidateCreate
 from app.schemas.interview import InterviewCreate, InterviewFeedback
@@ -126,8 +127,13 @@ def add_interviews(db: Session, application: Application) -> None:
             interviewer_email="amit.sample@example.com",
         ),
     )
+    # This user is not saved. Feedback only needs to know who is giving it.
+    interviewer = User(email="amit.sample@example.com", role=UserRole.INTERVIEWER)
     interview_service.add_feedback(
-        db, technical_round.id, InterviewFeedback(feedback="Strong in Python and SQL.")
+        db,
+        interviewer,
+        technical_round.id,
+        InterviewFeedback(feedback="Strong in Python and SQL."),
     )
     interview_service.schedule_interview(
         db,

@@ -1,11 +1,13 @@
-"""Job opening endpoints."""
+"""Job opening endpoints, and the public apply endpoint."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
+from app.core.guards import HR_ONLY, OptionalUser
 from app.models.job import Job
+from app.models.user import HR_ROLES, User
 from app.schemas.application import (
     ApplicationListItem,
     ApplyRequest,
@@ -20,30 +22,36 @@ from app.services import application_service, job_service
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
 
 
-@router.post("", response_model=JobResponse, status_code=status.HTTP_201_CREATED)
+def can_see_closed_jobs(user: User | None) -> bool:
+    return user is not None and user.role in HR_ROLES
+
+
+@router.post(
+    "", response_model=JobResponse, status_code=status.HTTP_201_CREATED, dependencies=HR_ONLY
+)
 def create_job(data: JobCreate, db: DbSession) -> Job:
     return job_service.create_job(db, data)
 
 
 @router.get("")
 def list_jobs(
-    query: Annotated[JobListQuery, Query()], db: DbSession
+    query: Annotated[JobListQuery, Query()], user: OptionalUser, db: DbSession
 ) -> PaginatedResponse[JobResponse]:
-    jobs, total = job_service.list_jobs(db, query)
+    jobs, total = job_service.list_jobs(db, query, can_see_closed_jobs(user))
     return PaginatedResponse(items=jobs, total=total, page=query.page, limit=query.limit)
 
 
 @router.get("/{job_id}", response_model=JobResponse)
-def get_job(job_id: int, db: DbSession) -> Job:
-    return job_service.get_job_by_id(db, job_id)
+def get_job(job_id: int, user: OptionalUser, db: DbSession) -> Job:
+    return job_service.get_visible_job(db, job_id, can_see_closed_jobs(user))
 
 
-@router.patch("/{job_id}", response_model=JobResponse)
+@router.patch("/{job_id}", response_model=JobResponse, dependencies=HR_ONLY)
 def update_job(job_id: int, data: JobUpdate, db: DbSession) -> Job:
     return job_service.update_job(db, job_id, data)
 
 
-@router.post("/{job_id}/close", response_model=JobResponse)
+@router.post("/{job_id}/close", response_model=JobResponse, dependencies=HR_ONLY)
 def close_job(job_id: int, db: DbSession) -> Job:
     return job_service.close_job(db, job_id)
 
@@ -59,7 +67,7 @@ def apply_for_job(job_id: int, data: ApplyRequest, db: DbSession) -> ApplyRespon
     )
 
 
-@router.get("/{job_id}/applications")
+@router.get("/{job_id}/applications", dependencies=HR_ONLY)
 def list_job_applications(
     job_id: int, query: Annotated[JobApplicationListQuery, Query()], db: DbSession
 ) -> PaginatedResponse[ApplicationListItem]:
@@ -67,7 +75,7 @@ def list_job_applications(
     return PaginatedResponse(items=applications, total=total, page=query.page, limit=query.limit)
 
 
-@router.get("/{job_id}/summary")
+@router.get("/{job_id}/summary", dependencies=HR_ONLY)
 def get_job_summary(job_id: int, db: DbSession) -> JobApplicationSummary:
     counts = application_service.count_job_applications(db, job_id)
     return JobApplicationSummary(job_id=job_id, total=sum(counts.values()), by_status=counts)

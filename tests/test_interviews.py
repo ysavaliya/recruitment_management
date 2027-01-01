@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from tests.helpers import create_application_with_status, get_error_fields
 
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
+
 INTERVIEWS_URL = "/api/v1/interviews"
 
 

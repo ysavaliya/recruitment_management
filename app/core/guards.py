@@ -8,7 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database import DbSession
 from app.core.errors import ForbiddenError, UnauthorizedError
-from app.models.user import User, UserRole
+from app.models.user import HR_ROLES, User, UserRole
 from app.services import auth_service
 
 # auto_error is off so that a missing token gives our own error shape.
@@ -37,6 +37,19 @@ def get_current_user(user: LoggedInUser) -> User:
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+def get_optional_user(
+    db: DbSession,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> User | None:
+    if credentials is None:
+        return None
+    return get_current_user(get_logged_in_user(db, credentials))
+
+
+# For public endpoints that show more to some users.
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
 def require_roles(*roles: UserRole) -> Callable[[User], User]:
     """Build a guard that lets only these roles use an endpoint."""
 
@@ -48,4 +61,6 @@ def require_roles(*roles: UserRole) -> Callable[[User], User]:
     return check_role
 
 
+# Use this in a route when the function does not need the user.
+HR_ONLY = [Depends(require_roles(*HR_ROLES))]
 AdminUser = Annotated[User, Depends(require_roles(UserRole.ADMIN))]

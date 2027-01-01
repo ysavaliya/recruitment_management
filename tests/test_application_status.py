@@ -15,6 +15,8 @@ from tests.helpers import (
     get_error_fields,
 )
 
+pytestmark = pytest.mark.usefixtures("logged_in_as_hr")
+
 APPLICATION_URL = "/api/v1/applications/1"
 
 ALLOWED_MOVES = {
@@ -110,7 +112,9 @@ def test_status_does_not_change_when_history_fails(
 
     monkeypatch.setattr(application_service, "ApplicationHistory", fail)
 
-    response = change_status(TestClient(app, raise_server_exceptions=False), "under_review")
+    response = change_status(
+        TestClient(app, raise_server_exceptions=False, headers=client.headers), "under_review"
+    )
 
     assert response.status_code == 500
     assert client.get(APPLICATION_URL).json()["status"] == "applied"

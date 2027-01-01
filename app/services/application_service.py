@@ -9,6 +9,7 @@ from app.models.application import Application, ApplicationHistory, ApplicationS
 from app.models.candidate import Candidate
 from app.models.interview import Interview, InterviewStatus
 from app.models.job import Job
+from app.models.user import HR_ROLES, User
 from app.schemas.application import (
     ApplicationCreate,
     ApplicationListQuery,
@@ -103,11 +104,37 @@ def create_application(db: Session, data: ApplicationCreate) -> Application:
     return save_application(db, job, candidate, resume_url)
 
 
+def build_application_not_found_error() -> NotFoundError:
+    """Return the 404 error for a missing application."""
+    return NotFoundError("APPLICATION_NOT_FOUND", "Application not found.")
+
+
 def get_application_by_id(db: Session, application_id: int, lock: bool = False) -> Application:
     """Return the application, or raise a 404 error. Use lock=True before changing it."""
     application = db.get(Application, application_id, with_for_update=lock)
     if application is None:
-        raise NotFoundError("APPLICATION_NOT_FOUND", "Application not found.")
+        raise build_application_not_found_error()
+    return application
+
+
+def get_application_for_user(db: Session, user: User, application_id: int) -> Application:
+    """Return the application. An interviewer needs an interview in it that is not cancelled."""
+    application = get_application_by_id(db, application_id)
+    if user.role in HR_ROLES:
+        return application
+
+    own_interview_id = db.scalar(
+        select(Interview.id)
+        .where(
+            Interview.application_id == application_id,
+            Interview.interviewer_email == user.email,
+            Interview.status != InterviewStatus.CANCELLED,
+        )
+        .limit(1)
+    )
+    # 404 instead of 403, so an interviewer cannot find out which applications exist.
+    if own_interview_id is None:
+        raise build_application_not_found_error()
     return application
 
 

@@ -9,7 +9,13 @@ from app.core.errors import ConflictError, NotFoundError
 from app.models.application import Application, ApplicationStatus
 from app.models.candidate import Candidate
 from app.models.interview import Interview, InterviewStatus
-from app.schemas.interview import InterviewCreate, InterviewFeedback, InterviewUpdate
+from app.models.user import HR_ROLES, User
+from app.schemas.interview import (
+    InterviewCreate,
+    InterviewFeedback,
+    InterviewUpdate,
+    MyInterviewListQuery,
+)
 from app.services.application_service import get_application_by_id
 
 
@@ -94,21 +100,59 @@ def list_application_interviews(db: Session, application_id: int) -> list[Interv
     return list(interviews)
 
 
+def build_interview_not_found_error() -> NotFoundError:
+    """Return the 404 error for a missing interview."""
+    return NotFoundError("INTERVIEW_NOT_FOUND", "Interview not found.")
+
+
 def get_interview_by_id(db: Session, interview_id: int, lock: bool = False) -> Interview:
     """Return the interview, or raise a 404 error. Use lock=True before changing it."""
     interview = db.get(Interview, interview_id, with_for_update=lock)
     if interview is None:
-        raise NotFoundError("INTERVIEW_NOT_FOUND", "Interview not found.")
+        raise build_interview_not_found_error()
     return interview
 
 
-def get_scheduled_interview_for_change(db: Session, interview_id: int) -> Interview:
-    """Return a scheduled interview and lock it. Completed and cancelled ones cannot change."""
-    interview = get_interview_by_id(db, interview_id, lock=True)
+def get_interview_for_user(
+    db: Session, user: User, interview_id: int, lock: bool = False
+) -> Interview:
+    """Return the interview. An interviewer gets a 404 error for other people's interviews."""
+    interview = get_interview_by_id(db, interview_id, lock)
+    if user.role not in HR_ROLES and interview.interviewer_email != user.email:
+        raise build_interview_not_found_error()
+    return interview
+
+
+def list_my_interviews(
+    db: Session, user: User, query: MyInterviewListQuery
+) -> tuple[list[Interview], int]:
+    """Return one page of the user's own interviews, latest first, and the total number."""
+    filters = [Interview.interviewer_email == user.email]
+    if query.status:
+        filters.append(Interview.status == query.status)
+    total = db.scalar(select(func.count()).select_from(Interview).where(*filters))
+    interviews = db.scalars(
+        select(Interview)
+        .where(*filters)
+        .order_by(Interview.scheduled_at.desc(), Interview.id.desc())
+        .offset((query.page - 1) * query.limit)
+        .limit(query.limit)
+    )
+    return list(interviews), total
+
+
+def check_is_scheduled(interview: Interview) -> None:
+    """Raise a 409 error for completed and cancelled interviews, because they cannot change."""
     if interview.status != InterviewStatus.SCHEDULED:
         raise ConflictError(
             "INTERVIEW_NOT_SCHEDULED", f"This interview is already {interview.status}."
         )
+
+
+def get_scheduled_interview_for_change(db: Session, interview_id: int) -> Interview:
+    """Return a scheduled interview and lock it."""
+    interview = get_interview_by_id(db, interview_id, lock=True)
+    check_is_scheduled(interview)
     return interview
 
 
@@ -138,9 +182,10 @@ def cancel_interview(db: Session, interview_id: int) -> Interview:
     return interview
 
 
-def add_feedback(db: Session, interview_id: int, data: InterviewFeedback) -> Interview:
+def add_feedback(db: Session, user: User, interview_id: int, data: InterviewFeedback) -> Interview:
     """Save the feedback and complete the interview. HR changes the application status later."""
-    interview = get_scheduled_interview_for_change(db, interview_id)
+    interview = get_interview_for_user(db, user, interview_id, lock=True)
+    check_is_scheduled(interview)
     interview.feedback = data.feedback
     interview.status = InterviewStatus.COMPLETED
     db.commit()
