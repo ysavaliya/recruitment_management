@@ -32,14 +32,14 @@ def start_attempt(db: Session, email: str) -> LoginAttempt:
     if attempt.locked_until and attempt.locked_until > now:
         raise TooManyRequestsError(
             "LOGIN_BLOCKED",
-            "Too many failed logins for this email. Try again later.",
+            "Too many wrong passwords for this email. Try again later.",
             retry_after=math.ceil((attempt.locked_until - now).total_seconds()),
         )
     return attempt
 
 
 def count_failure(attempt: LoginAttempt) -> None:
-    """Count a failed login, and block the email when it reaches the limit."""
+    """Count a wrong password, and block the email when it reaches the limit."""
     now = datetime.now(UTC)
     if attempt.last_failed_at <= now - get_block_time():
         attempt.failed_count = 0
@@ -52,7 +52,7 @@ def count_failure(attempt: LoginAttempt) -> None:
 
 
 def clear_attempts(db: Session, attempt: LoginAttempt) -> None:
-    """Forget the failures of this email after a login, and old rows of other emails."""
+    """Forget the failures of this email after a correct password, and old rows of other emails."""
     db.delete(attempt)
     old_rows = (
         select(LoginAttempt.id)

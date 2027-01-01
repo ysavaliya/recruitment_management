@@ -565,7 +565,8 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 
 - After 5 failed logins for one email, login is blocked for that email for 15 minutes, even with the correct password.
 - Unknown emails are blocked in the same way, so the response does not show who has an account.
-- A successful login resets the count. Failures older than 15 minutes do not count.
+- Wrong current passwords in `POST /auth/change-password` count too.
+- A successful login or password change resets the count. Failures older than 15 minutes do not count.
 - The block is saved in the database, so a restart does not remove it.
 
 **Number of requests**
@@ -645,7 +646,7 @@ Every error has the same shape:
 | 405 | Wrong HTTP method for the route |
 | 409 | Duplicate record, or an action not allowed in the current state |
 | 422 | Invalid input |
-| 429 | Too many requests, or too many failed logins for this email |
+| 429 | Too many requests, or too many wrong passwords for this email |
 | 500 | Unexpected error. The real error is only in the server log |
 | 503 | The database is down |
 
@@ -663,5 +664,12 @@ Every error has the same shape:
 
 **What comes next**
 
-- A final security check
 - A frontend
+
+## Before going live
+
+- Use HTTPS. Without it, others on the network can read passwords and tokens.
+- Create a new `JWT_SECRET_KEY` for the server. Do not reuse the one from your computer.
+- Use a strong database password, not the one from `docker-compose.yml`.
+- Run one server process, without `--reload`.
+- `/docs` is public. It shows the list of APIs, but not the data.

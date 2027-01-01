@@ -309,6 +309,12 @@ python -m pip install httpx2
 
 Then replace the `httpx` line in `requirements-dev.txt` with `httpx2` and its version.
 
+### A test fails only sometimes
+
+**Why:** our test created the current time twice. When the clock moved to the next second in between, the two values were different.
+
+**Fix:** create the time once, save it in a variable, and use that variable in the request and in the check.
+
 ### Ruff puts `from alembic import ...` in the wrong import group
 
 **Why:** the `alembic/` folder has the same name as the package, so Ruff thinks it is our own code.

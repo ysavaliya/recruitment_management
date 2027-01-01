@@ -132,11 +132,16 @@ def get_user_from_access_token(db: Session, access_token: str) -> User:
 
 def change_password(db: Session, user: User, data: ChangePasswordRequest) -> None:
     """Save a new password and end all sessions, so the user must log in again."""
+    # Counted like a login, or someone with a stolen token could keep guessing here.
+    attempt = login_attempt_service.start_attempt(db, user.email)
     db.refresh(user, with_for_update=True)
     if not verify_password(data.current_password.get_secret_value(), user.password_hash):
+        login_attempt_service.count_failure(attempt)
+        db.commit()
         raise UnauthorizedError("WRONG_PASSWORD", "The current password is wrong.")
 
     user.password_hash = hash_password(data.new_password.get_secret_value())
     user.must_change_password = False
+    login_attempt_service.clear_attempts(db, attempt)
     end_all_sessions(db, user)
     db.commit()

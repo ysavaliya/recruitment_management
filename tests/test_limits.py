@@ -133,6 +133,26 @@ def test_restart_does_not_remove_the_block(client: TestClient) -> None:
         assert_too_many(try_log_in(new_client), "LOGIN_BLOCKED", 15 * 60)
 
 
+def test_wrong_current_passwords_count_too(client: TestClient) -> None:
+    create_user(EMAIL)
+    headers = get_auth_headers(client, EMAIL)
+    url = f"{AUTH_URL}/change-password"
+    wrong = {"current_password": "wrong password", "new_password": "a brand new password"}
+    correct = wrong | {"current_password": PASSWORD}
+    fail_to_log_in(client, times=2)
+
+    for _ in range(3):
+        assert client.post(url, json=wrong, headers=headers).status_code == 401
+
+    response = client.post(url, json=correct, headers=headers)
+    assert_too_many(response, "LOGIN_BLOCKED", 15 * 60)
+    assert_too_many(try_log_in(client), "LOGIN_BLOCKED", 15 * 60)
+
+    move_attempts_to_the_past(minutes=15)
+    assert client.post(url, json=correct, headers=headers).status_code == 204
+    assert try_log_in(client, "a brand new password").status_code == 200
+
+
 def test_login_resets_the_count(client: TestClient) -> None:
     create_user(EMAIL)
     fail_to_log_in(client, times=4)
