@@ -4,6 +4,8 @@ A backend API to manage the hiring process in one place.
 
 It covers the full process: create a job, receive applications, review candidates, run interviews and record the final result.
 
+> **This is a learning project.** It was built to practise Python and FastAPI, and it will not be put online. For this reason, we chose not to build resume file upload and emails. See [Left out on purpose](#left-out-on-purpose).
+
 ## Problem statement
 
 A company manages job openings, candidates, applications and interviews through spreadsheets and emails. This makes recruitment hard to track. They need one central system for the whole process.
@@ -103,6 +105,7 @@ One API that keeps all recruitment data in one database:
 │   ├── script.py.mako     # Template for new migrations
 │   └── versions/          # Migration files
 ├── docs/
+│   ├── nodejs-comparison.md  # The project compared with Node.js
 │   └── setup-guide.md     # Notes for starting any FastAPI project
 ├── scripts/
 │   ├── create_admin.py    # Creates an admin account
@@ -152,6 +155,8 @@ One API that keeps all recruitment data in one database:
 | See how to start a new FastAPI project | `docs/setup-guide.md` |
 
 ## How a request flows
+
+Coming from Node.js? [docs/nodejs-comparison.md](docs/nodejs-comparison.md) explains the whole project compared with Express.
 
 ```text
 Request -> router -> schema validates -> service -> model -> PostgreSQL
@@ -659,14 +664,23 @@ Every error has the same shape:
 - If a proxy such as Nginx runs on another machine, start Uvicorn with `--forwarded-allow-ips` and the address of the proxy. Otherwise everyone seems to have the same IP address.
 - Someone who knows a staff email can block its login for 15 minutes by sending wrong passwords.
 - There is no "forgot password" email, because the app sends no emails.
-- Resume files cannot be uploaded. We store a link and a short summary.
-- No emails or calendar invites are sent.
+
+### Left out on purpose
+
+This is a learning project and will not go live, so we kept these parts simple:
+
+| Not built | What we do instead |
+|---|---|
+| Resume file upload | We store a link to the resume and a short summary. Each application also keeps the link that was sent with it |
+| Emails and calendar invites | HR sees every status and interview through the API. Nobody is notified automatically |
 
 **What comes next**
 
 - A frontend
 
 ## Before going live
+
+We do not plan to put this project online. If someone does, they should do this first:
 
 - Use HTTPS. Without it, others on the network can read passwords and tokens.
 - Create a new `JWT_SECRET_KEY` for the server. Do not reuse the one from your computer.
