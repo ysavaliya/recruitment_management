@@ -193,6 +193,7 @@ The commands are in section 4.
 | `pydantic-settings` | Reads and checks settings from `.env` | dotenv + a Zod env check | Every project |
 | `pydantic[email]` | Adds email validation (`EmailStr`) to Pydantic. Plain `pydantic` comes with FastAPI | `z.string().email()` in Zod | When you validate emails |
 | `pwdlib[argon2]` | Hashes passwords | `argon2` / `bcrypt` | When users have passwords |
+| `pyjwt` | Creates and checks login tokens (JWT) | `jsonwebtoken` | When users log in |
 | `sqlalchemy` | ORM: work with tables as Python classes | Prisma / Sequelize | When using a database |
 | `psycopg[binary]` | PostgreSQL driver | `pg` | When using a database |
 | `alembic` | Database migrations | Prisma Migrate | When using a database |
@@ -219,6 +220,7 @@ Activate the virtual environment first.
 | `ruff format .` | Formats the code |
 | `ruff format --check .` | Checks the format without changing files |
 | `python -m scripts.seed` | Runs `scripts/seed.py`. `-m` starts from the project folder, so the script can import `app`. Like `npm run seed` |
+| `python -c "import secrets; print(secrets.token_urlsafe(48))"` | Prints a random secret for `.env`, for example to sign tokens. Like `crypto.randomBytes(48)` |
 | `python -m pip check` | Checks that installed packages work together |
 
 **Add a package**

@@ -4,8 +4,14 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
+from app.core.database import SessionLocal
+from app.models.user import UserRole, UserStatus
+from app.schemas.auth import SignupRequest
+from app.services import user_service
+
 JOBS_URL = "/api/v1/jobs"
 CANDIDATES_URL = "/api/v1/candidates"
+PASSWORD = "correct horse battery"
 
 # The moves needed to bring a new application to each status.
 STEPS_TO_STATUS = {
@@ -71,3 +77,18 @@ def create_application_with_status(client: TestClient, status: str, **changes: A
         )
         assert response.status_code == 200
     return application_id
+
+
+def create_user(
+    email: str, role: UserRole = UserRole.HR, status: UserStatus = UserStatus.ACTIVE
+) -> int:
+    """Save a user with the shared test password, and return its id."""
+    data = SignupRequest(name="Test User", email=email, password=PASSWORD)
+    with SessionLocal() as db:
+        return user_service.add_user(db, data, status, role).id
+
+
+def log_in(client: TestClient, email: str, password: str = PASSWORD) -> dict[str, Any]:
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    assert response.status_code == 200
+    return response.json()

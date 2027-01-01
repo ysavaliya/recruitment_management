@@ -20,11 +20,19 @@ class AppError(Exception):
     """Parent of our custom errors, so one handler can catch them all."""
 
     status_code: int
+    headers: Mapping[str, str] | None = None
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class UnauthorizedError(AppError):
+    """The user is not logged in, or the login details or token are wrong."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    headers = {"WWW-Authenticate": "Bearer"}
 
 
 class NotFoundError(AppError):
@@ -66,7 +74,7 @@ def get_field_name(error: dict[str, Any]) -> str:
 
 
 def handle_app_error(request: Request, error: AppError) -> JSONResponse:
-    return build_error_response(error.status_code, error.code, error.message)
+    return build_error_response(error.status_code, error.code, error.message, headers=error.headers)
 
 
 def handle_http_error(request: Request, error: HTTPException) -> JSONResponse:

@@ -27,7 +27,8 @@ One API that keeps all recruitment data in one database:
 - Change the status of an application and see its full history
 - Schedule, reschedule and cancel interviews, and add feedback
 - Track applications by job and by candidate, with a summary for each job
-- Staff can sign up, and a script creates the first admin. Login is not built yet
+- Staff can sign up, log in, log out and change their password
+- A script creates the first admin
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -47,6 +48,7 @@ One API that keeps all recruitment data in one database:
 | Pydantic v2 (with email support) | Validation |
 | pydantic-settings | Reads `.env` |
 | pwdlib with Argon2 | Password hashing |
+| PyJWT | Access tokens |
 | pytest, pytest-cov, httpx2 | Tests and coverage |
 | Ruff | Lint and format |
 
@@ -60,29 +62,32 @@ One API that keeps all recruitment data in one database:
 │   │   ├── config.py      # Reads settings from .env
 │   │   ├── database.py    # Database connection and session
 │   │   ├── errors.py      # Custom errors and error handlers
-│   │   └── security.py    # Password hashing
+│   │   ├── guards.py      # Protects endpoints that need login
+│   │   └── security.py    # Password hashing and tokens
 │   ├── models/
 │   │   ├── application.py # The applications and application_history tables
 │   │   ├── candidate.py   # The candidates table
 │   │   ├── interview.py   # The interviews table
 │   │   ├── job.py         # The jobs table
-│   │   └── user.py        # The users table
+│   │   └── user.py        # The users and refresh_tokens tables
 │   ├── schemas/
 │   │   ├── application.py # Application request and response shapes
-│   │   ├── auth.py        # Signup request shape
+│   │   ├── auth.py        # Signup, login and password shapes
 │   │   ├── candidate.py   # Candidate request and response shapes
 │   │   ├── common.py      # Shared shapes: errors, pagination, skills
 │   │   ├── interview.py   # Interview request and response shapes
-│   │   └── job.py         # Job request and response shapes
+│   │   ├── job.py         # Job request and response shapes
+│   │   └── user.py        # User response shape
 │   ├── services/
 │   │   ├── application_service.py # Application rules and queries
+│   │   ├── auth_service.py        # Login, tokens and password rules
 │   │   ├── candidate_service.py   # Candidate rules and queries
 │   │   ├── interview_service.py   # Interview rules and queries
 │   │   ├── job_service.py         # Job rules and queries
 │   │   └── user_service.py        # User account rules and queries
 │   └── routers/
 │       ├── applications.py # Application APIs for HR
-│       ├── auth.py        # Signup API
+│       ├── auth.py        # Signup, login and account APIs
 │       ├── candidates.py  # Candidate APIs
 │       ├── health.py      # Health check API
 │       ├── interviews.py  # APIs for one interview
@@ -108,6 +113,7 @@ One API that keeps all recruitment data in one database:
 │   ├── test_health.py     # Health check tests
 │   ├── test_interviews.py # Interview tests
 │   ├── test_jobs.py       # Job tests
+│   ├── test_login.py      # Login, token and password tests
 │   ├── test_seed.py       # Sample data test
 │   ├── test_signup.py     # Signup and create_admin tests
 │   └── test_tracking.py   # Tests for tracking by job and candidate
@@ -227,9 +233,21 @@ If anything fails on the way, `app/core/errors.py` builds the error response.
 | `role` | text | `admin`, `hr` or `interviewer`. Empty until an admin approves the user |
 | `status` | text | `pending`, `active` or `disabled` |
 | `must_change_password` | true or false | For temporary passwords |
+| `token_version` | integer | Raised to stop all old access tokens |
 | `created_at`, `updated_at` | time with timezone | UTC |
 
-Users are staff. Candidates do not have accounts, and `users` is not linked to other tables.
+Users are staff. Candidates do not have accounts.
+
+**refresh_tokens**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `user_id` | integer | Links to `users` |
+| `token_hash` | text | Unique. The token itself is never saved |
+| `expires_at` | time with timezone | UTC |
+| `used_at` | time with timezone | Set when the token is swapped for a new one |
+| `created_at` | time with timezone | UTC |
 
 How they connect:
 
@@ -238,6 +256,7 @@ jobs       1 ──── many  applications
 candidates 1 ──── many  applications
 applications 1 ── many  application_history
 applications 1 ── many  interviews
+users      1 ──── many  refresh_tokens
 ```
 
 ## Setup
@@ -294,7 +313,17 @@ docker compose exec db createdb -U postgres recruitment_test
 
 The first command also creates `recruitment_dev`. The URLs in `.env.example` already match this setup. If a local PostgreSQL is running, stop it first, because both use port 5432.
 
-### 3. Run the migrations
+### 3. Set the secret key
+
+This prints a long random value. Put it in `.env` as `JWT_SECRET_KEY`. The app does not start without it.
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Never commit or share this value. If you change it, everyone must log in again.
+
+### 4. Run the migrations
 
 ```bash
 alembic upgrade head
@@ -306,6 +335,9 @@ alembic upgrade head
 |---|---|---|
 | `APP_NAME` | Yes | Name shown in the API docs |
 | `DATABASE_URL` | Yes | Database used by the app |
+| `JWT_SECRET_KEY` | Yes | Signs the access tokens. At least 32 characters |
+| `ACCESS_TOKEN_MINUTES` | No | How long an access token works. Default 15 |
+| `REFRESH_TOKEN_DAYS` | No | How long a refresh token works. Default 7 |
 | `TEST_DATABASE_URL` | Only for tests | Database used by `pytest`. Its name must end with `_test` |
 
 ## Run the app
@@ -371,6 +403,11 @@ ruff format .
 |---|---|---|
 | GET | `/health` | Check the app and database. Returns 503 if the database is down |
 | POST | `/api/v1/auth/signup` | Ask for a staff account |
+| POST | `/api/v1/auth/login` | Get an access token and a refresh token |
+| POST | `/api/v1/auth/refresh` | Swap a refresh token for new tokens |
+| POST | `/api/v1/auth/logout` | End this session |
+| GET | `/api/v1/auth/me` | View my account (needs login) |
+| POST | `/api/v1/auth/change-password` | Change my password (needs login) |
 | POST | `/api/v1/jobs` | Create a job. It starts as `open` |
 | GET | `/api/v1/jobs` | List jobs, newest first |
 | GET | `/api/v1/jobs/{job_id}` | View a job |
@@ -452,6 +489,17 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 - The password must have 12 to 128 characters.
 - The response is always the same, even if the email is already used. This stops strangers from finding out who has an account.
 
+### How login works
+
+1. `POST /auth/login` returns an access token (15 minutes) and a refresh token (7 days).
+2. Send the access token with each request: `Authorization: Bearer <access_token>`. In `/docs`, click **Authorize** and paste it.
+3. When it expires, send the refresh token to `POST /auth/refresh` to get new tokens.
+
+- Each refresh token works once. If it is used again, all sessions of that user end, because someone may have copied it. A frontend must send only one refresh request at a time.
+- Changing the password ends all sessions.
+- Logout stops the refresh token. The access token still works until it expires, at most 15 minutes.
+- A failed login always gives the same message.
+
 ### How the public apply API works
 
 - `resume_url` is required.
@@ -506,6 +554,7 @@ Every error has the same shape:
 
 | Status | When |
 |---|---|
+| 401 | Not logged in, a wrong or expired token, or wrong login details |
 | 404 | Record or route not found |
 | 405 | Wrong HTTP method for the route |
 | 409 | Duplicate record, or an action not allowed in the current state |
@@ -517,11 +566,12 @@ Every error has the same shape:
 
 **Limitations**
 
-- **Login is not ready, and the HR APIs are open to everyone. Do not deploy this app publicly like this.**
+- **The HR APIs do not check login yet, so they are open to everyone. Do not deploy this app publicly like this.**
+- There is no "forgot password" email, because the app sends no emails.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - No emails or calendar invites are sent.
 
 **What comes next**
 
-- Login, roles and permissions
+- Roles and permissions on all APIs, and limits on wrong passwords
 - A frontend

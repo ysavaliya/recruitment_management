@@ -11,10 +11,9 @@ from app.core.database import SessionLocal
 from app.models.user import User
 from app.services import user_service
 from scripts import create_admin
-from tests.helpers import get_error_fields
+from tests.helpers import PASSWORD, get_error_fields
 
 SIGNUP_URL = "/api/v1/auth/signup"
-PASSWORD = "correct horse battery"
 
 
 def build_signup_data(**changes: Any) -> dict[str, Any]:
