@@ -53,6 +53,16 @@ class ConflictError(AppError):
     status_code = status.HTTP_409_CONFLICT
 
 
+class TooManyRequestsError(AppError):
+    """The caller must wait before trying again."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+
+    def __init__(self, code: str, message: str, retry_after: int) -> None:
+        super().__init__(code, message)
+        self.headers = {"Retry-After": str(retry_after)}
+
+
 class ServiceUnavailableError(AppError):
     """Something the app needs, such as the database, is down."""
 

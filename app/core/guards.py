@@ -3,16 +3,44 @@
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database import DbSession
 from app.core.errors import ForbiddenError, UnauthorizedError
+from app.core.rate_limit import (
+    RateLimiter,
+    apply_limiter,
+    login_limiter,
+    public_jobs_limiter,
+    refresh_limiter,
+    signup_limiter,
+    user_limiter,
+)
 from app.models.user import HR_ROLES, User, UserRole
 from app.services import auth_service
 
 # auto_error is off so that a missing token gives our own error shape.
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_client_ip(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def limit_by_ip(limiter: RateLimiter) -> Callable[[Request], None]:
+    """Build a guard that limits the requests from one IP address."""
+
+    def check_limit(request: Request) -> None:
+        limiter.check(get_client_ip(request))
+
+    return check_limit
+
+
+LOGIN_LIMIT = [Depends(limit_by_ip(login_limiter))]
+SIGNUP_LIMIT = [Depends(limit_by_ip(signup_limiter))]
+REFRESH_LIMIT = [Depends(limit_by_ip(refresh_limiter))]
+APPLY_LIMIT = [Depends(limit_by_ip(apply_limiter))]
 
 
 def get_logged_in_user(
@@ -21,7 +49,9 @@ def get_logged_in_user(
 ) -> User:
     if credentials is None:
         raise UnauthorizedError("NOT_LOGGED_IN", "Log in to use this API.")
-    return auth_service.get_user_from_access_token(db, credentials.credentials)
+    user = auth_service.get_user_from_access_token(db, credentials.credentials)
+    user_limiter.check(str(user.id))
+    return user
 
 
 # Only for the account APIs that must work with a temporary password.
@@ -38,15 +68,17 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def get_optional_user(
+    request: Request,
     db: DbSession,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
 ) -> User | None:
     if credentials is None:
+        public_jobs_limiter.check(get_client_ip(request))
         return None
     return get_current_user(get_logged_in_user(db, credentials))
 
 
-# For public endpoints that show more to some users.
+# For the public job endpoints, which show more to some users.
 OptionalUser = Annotated[User | None, Depends(get_optional_user)]
 
 

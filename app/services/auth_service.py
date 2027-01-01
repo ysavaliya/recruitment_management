@@ -19,6 +19,7 @@ from app.core.security import (
 )
 from app.models.user import RefreshToken, User, UserStatus
 from app.schemas.auth import ChangePasswordRequest, LoginRequest, TokenResponse
+from app.services import login_attempt_service
 
 
 def build_invalid_token_error() -> UnauthorizedError:
@@ -44,7 +45,8 @@ def add_tokens(db: Session, user: User) -> TokenResponse:
 
 
 def log_in(db: Session, data: LoginRequest) -> TokenResponse:
-    """Check the email and password, and return new tokens."""
+    """Check the email and password, and return new tokens. Too many failures block the email."""
+    attempt = login_attempt_service.start_attempt(db, data.email)
     # The lock stops a login with the old password while that password is being changed.
     user = db.scalar(select(User).where(User.email == data.email).with_for_update())
     password_hash = user.password_hash if user else DUMMY_PASSWORD_HASH
@@ -52,11 +54,14 @@ def log_in(db: Session, data: LoginRequest) -> TokenResponse:
 
     # One message for every case, so nobody can find out which emails have an account.
     if user is None or not is_password_correct or user.status != UserStatus.ACTIVE:
+        login_attempt_service.count_failure(attempt)
+        db.commit()
         raise UnauthorizedError(
             "LOGIN_FAILED",
             "The email or password is wrong, or the account is not approved.",
         )
 
+    login_attempt_service.clear_attempts(db, attempt)
     db.execute(
         delete(RefreshToken).where(
             RefreshToken.user_id == user.id, RefreshToken.expires_at <= datetime.now(UTC)

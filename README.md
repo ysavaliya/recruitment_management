@@ -31,6 +31,7 @@ One API that keeps all recruitment data in one database:
 - A script creates the first admin
 - Admins approve and disable users, change roles and reset passwords
 - Each role can use only the APIs it needs, and interviewers see only their own interviews
+- Login is blocked for 15 minutes after 5 wrong passwords, and the number of requests is limited
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -65,13 +66,14 @@ One API that keeps all recruitment data in one database:
 │   │   ├── database.py    # Database connection and session
 │   │   ├── errors.py      # Custom errors and error handlers
 │   │   ├── guards.py      # Checks login and roles
+│   │   ├── rate_limit.py  # Counts requests and stops too many
 │   │   └── security.py    # Password hashing and tokens
 │   ├── models/
 │   │   ├── application.py # The applications and application_history tables
 │   │   ├── candidate.py   # The candidates table
 │   │   ├── interview.py   # The interviews table
 │   │   ├── job.py         # The jobs table
-│   │   └── user.py        # The users and refresh_tokens tables
+│   │   └── user.py        # Tables for staff accounts and login
 │   ├── schemas/
 │   │   ├── application.py # Application request and response shapes
 │   │   ├── auth.py        # Signup, login and password shapes
@@ -86,6 +88,7 @@ One API that keeps all recruitment data in one database:
 │   │   ├── candidate_service.py   # Candidate rules and queries
 │   │   ├── interview_service.py   # Interview rules and queries
 │   │   ├── job_service.py         # Job rules and queries
+│   │   ├── login_attempt_service.py  # Login block rules
 │   │   └── user_service.py        # User account rules and queries
 │   └── routers/
 │       ├── applications.py # Application APIs for HR
@@ -116,6 +119,7 @@ One API that keeps all recruitment data in one database:
 │   ├── test_health.py     # Health check tests
 │   ├── test_interviews.py # Interview tests
 │   ├── test_jobs.py       # Job tests
+│   ├── test_limits.py     # Login block and rate limit tests
 │   ├── test_login.py      # Login, token and password tests
 │   ├── test_permissions.py  # Tests for who can use each API
 │   ├── test_seed.py       # Sample data test
@@ -255,6 +259,17 @@ Users are staff. Candidates do not have accounts.
 | `used_at` | time with timezone | Set when the token is swapped for a new one |
 | `created_at` | time with timezone | UTC |
 
+**login_attempts**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `email` | text | Unique |
+| `failed_count` | integer | Failed logins in a row |
+| `last_failed_at` | time with timezone | UTC |
+| `locked_until` | time with timezone | Empty if login is not blocked |
+| `created_at`, `updated_at` | time with timezone | UTC |
+
 How they connect:
 
 ```text
@@ -263,6 +278,7 @@ candidates 1 ──── many  applications
 applications 1 ── many  application_history
 applications 1 ── many  interviews
 users      1 ──── many  refresh_tokens
+login_attempts          not linked, because the email may not have an account
 ```
 
 ## Setup
@@ -344,6 +360,14 @@ alembic upgrade head
 | `JWT_SECRET_KEY` | Yes | Signs the access tokens. At least 32 characters |
 | `ACCESS_TOKEN_MINUTES` | No | How long an access token works. Default 15 |
 | `REFRESH_TOKEN_DAYS` | No | How long a refresh token works. Default 7 |
+| `MAX_FAILED_LOGINS` | No | Failed logins before an email is blocked. Default 5 |
+| `LOGIN_BLOCK_MINUTES` | No | How long the block lasts. Default 15 |
+| `LOGIN_LIMIT_PER_MINUTE` | No | Default 10 for one IP address |
+| `SIGNUP_LIMIT_PER_HOUR` | No | Default 5 for one IP address |
+| `REFRESH_LIMIT_PER_MINUTE` | No | Default 30 for one IP address |
+| `APPLY_LIMIT_PER_HOUR` | No | Default 10 for one IP address |
+| `PUBLIC_JOBS_LIMIT_PER_MINUTE` | No | Default 60 for one IP address |
+| `USER_LIMIT_PER_MINUTE` | No | Default 120 for one logged-in user |
 | `TEST_DATABASE_URL` | Only for tests | Database used by `pytest`. Its name must end with `_test` |
 
 ## Run the app
@@ -535,6 +559,28 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 - Logout stops the refresh token. The access token still works until it expires, at most 15 minutes.
 - A failed login always gives the same message.
 
+### Limits
+
+**Wrong passwords**
+
+- After 5 failed logins for one email, login is blocked for that email for 15 minutes, even with the correct password.
+- Unknown emails are blocked in the same way, so the response does not show who has an account.
+- A successful login resets the count. Failures older than 15 minutes do not count.
+- The block is saved in the database, so a restart does not remove it.
+
+**Number of requests**
+
+| API | Limit |
+|---|---|
+| Login | 10 per minute for one IP address |
+| Signup | 5 per hour for one IP address |
+| Refresh | 30 per minute for one IP address |
+| Apply for a job | 10 per hour for one IP address |
+| View jobs without login | 60 per minute for one IP address |
+| Everything with login | 120 per minute for one user |
+
+A blocked request returns 429. The `Retry-After` header says how many seconds to wait. You can change the limits in `.env`.
+
 ### How the public apply API works
 
 - `resume_url` is required.
@@ -599,6 +645,7 @@ Every error has the same shape:
 | 405 | Wrong HTTP method for the route |
 | 409 | Duplicate record, or an action not allowed in the current state |
 | 422 | Invalid input |
+| 429 | Too many requests, or too many failed logins for this email |
 | 500 | Unexpected error. The real error is only in the server log |
 | 503 | The database is down |
 
@@ -606,12 +653,15 @@ Every error has the same shape:
 
 **Limitations**
 
-- **Wrong passwords and public requests are not limited yet, so someone can keep guessing. Do not deploy this app publicly like this.**
+- Request limits are kept in memory. They reset when the server restarts, and work for one server process only. With `--workers 4`, each worker counts separately.
+- People who share one IP address, such as an office, also share its limits.
+- If a proxy such as Nginx runs on another machine, start Uvicorn with `--forwarded-allow-ips` and the address of the proxy. Otherwise everyone seems to have the same IP address.
+- Someone who knows a staff email can block its login for 15 minutes by sending wrong passwords.
 - There is no "forgot password" email, because the app sends no emails.
 - Resume files cannot be uploaded. We store a link and a short summary.
 - No emails or calendar invites are sent.
 
 **What comes next**
 
-- Limits on wrong passwords and on the number of requests
+- A final security check
 - A frontend

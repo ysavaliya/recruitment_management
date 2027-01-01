@@ -36,6 +36,7 @@ def test_seed_twice_does_not_create_duplicates(client: TestClient) -> None:
         "interviews": 2,
         "users": 0,
         "refresh_tokens": 0,
+        "login_attempts": 0,
     }
 
     # Only HR can see the closed job.

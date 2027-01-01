@@ -27,6 +27,7 @@ def get_test_database_url() -> str:
 # The engine is created when the app is imported, so switch the URL before that import.
 settings.database_url = get_test_database_url()
 
+from app.core import rate_limit  # noqa: E402
 from app.core.database import Base, SessionLocal, engine  # noqa: E402
 from app.core.security import create_access_token  # noqa: E402
 from app.main import app  # noqa: E402
@@ -44,6 +45,18 @@ def clean_tables(migrate_test_database: None) -> None:
     table_names = ", ".join(table.name for table in Base.metadata.sorted_tables)
     with engine.begin() as connection:
         connection.execute(text(f"TRUNCATE {table_names} RESTART IDENTITY CASCADE"))
+
+
+def clear_rate_limits() -> None:
+    """Forget all counted requests, like a server restart does."""
+    for value in vars(rate_limit).values():
+        if isinstance(value, rate_limit.RateLimiter):
+            value.request_times.clear()
+
+
+@pytest.fixture(autouse=True)
+def start_with_no_requests() -> None:
+    clear_rate_limits()
 
 
 @pytest.fixture

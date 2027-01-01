@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.core.database import DbSession
-from app.core.guards import HR_ONLY, OptionalUser
+from app.core.guards import APPLY_LIMIT, HR_ONLY, OptionalUser
 from app.models.job import Job
 from app.models.user import HR_ROLES, User
 from app.schemas.application import (
@@ -56,7 +56,7 @@ def close_job(job_id: int, db: DbSession) -> Job:
     return job_service.close_job(db, job_id)
 
 
-@router.post("/{job_id}/apply", status_code=status.HTTP_201_CREATED)
+@router.post("/{job_id}/apply", status_code=status.HTTP_201_CREATED, dependencies=APPLY_LIMIT)
 def apply_for_job(job_id: int, data: ApplyRequest, db: DbSession) -> ApplyResponse:
     application = application_service.apply_for_job(db, job_id, data)
     return ApplyResponse(
