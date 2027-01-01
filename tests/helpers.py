@@ -80,7 +80,7 @@ def create_application_with_status(client: TestClient, status: str, **changes: A
 
 
 def create_user(
-    email: str, role: UserRole = UserRole.HR, status: UserStatus = UserStatus.ACTIVE
+    email: str, role: UserRole | None = UserRole.HR, status: UserStatus = UserStatus.ACTIVE
 ) -> int:
     """Save a user with the shared test password, and return its id."""
     data = SignupRequest(name="Test User", email=email, password=PASSWORD)
@@ -92,3 +92,8 @@ def log_in(client: TestClient, email: str, password: str = PASSWORD) -> dict[str
     response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200
     return response.json()
+
+
+def get_auth_headers(client: TestClient, email: str, password: str = PASSWORD) -> dict[str, str]:
+    """Log in and return the header that protected APIs need."""
+    return {"Authorization": f"Bearer {log_in(client, email, password)['access_token']}"}

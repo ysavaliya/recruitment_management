@@ -29,6 +29,7 @@ One API that keeps all recruitment data in one database:
 - Track applications by job and by candidate, with a summary for each job
 - Staff can sign up, log in, log out and change their password
 - A script creates the first admin
+- Admins approve and disable users, change roles and reset passwords
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -62,7 +63,7 @@ One API that keeps all recruitment data in one database:
 │   │   ├── config.py      # Reads settings from .env
 │   │   ├── database.py    # Database connection and session
 │   │   ├── errors.py      # Custom errors and error handlers
-│   │   ├── guards.py      # Protects endpoints that need login
+│   │   ├── guards.py      # Checks login and roles
 │   │   └── security.py    # Password hashing and tokens
 │   ├── models/
 │   │   ├── application.py # The applications and application_history tables
@@ -77,7 +78,7 @@ One API that keeps all recruitment data in one database:
 │   │   ├── common.py      # Shared shapes: errors, pagination, skills
 │   │   ├── interview.py   # Interview request and response shapes
 │   │   ├── job.py         # Job request and response shapes
-│   │   └── user.py        # User response shape
+│   │   └── user.py        # User request and response shapes
 │   ├── services/
 │   │   ├── application_service.py # Application rules and queries
 │   │   ├── auth_service.py        # Login, tokens and password rules
@@ -91,7 +92,8 @@ One API that keeps all recruitment data in one database:
 │       ├── candidates.py  # Candidate APIs
 │       ├── health.py      # Health check API
 │       ├── interviews.py  # APIs for one interview
-│       └── jobs.py        # Job APIs and the public apply API
+│       ├── jobs.py        # Job APIs and the public apply API
+│       └── users.py       # User management APIs for admins
 ├── alembic/
 │   ├── env.py             # Connects Alembic to the app
 │   ├── script.py.mako     # Template for new migrations
@@ -116,7 +118,8 @@ One API that keeps all recruitment data in one database:
 │   ├── test_login.py      # Login, token and password tests
 │   ├── test_seed.py       # Sample data test
 │   ├── test_signup.py     # Signup and create_admin tests
-│   └── test_tracking.py   # Tests for tracking by job and candidate
+│   ├── test_tracking.py   # Tests for tracking by job and candidate
+│   └── test_users.py      # User management tests
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
 ├── docker-compose.yml     # PostgreSQL in Docker
@@ -132,6 +135,7 @@ One API that keeps all recruitment data in one database:
 | Add or change an API endpoint | `app/routers/` |
 | Change a business rule or a query | `app/services/` |
 | Change input validation or a response | `app/schemas/` |
+| Change who can use an API | `app/core/guards.py` |
 | Change a table | `app/models/`, then create a migration |
 | Add a setting | `app/core/config.py` and `.env.example` |
 | Change the database connection | `app/core/database.py` |
@@ -408,6 +412,10 @@ ruff format .
 | POST | `/api/v1/auth/logout` | End this session |
 | GET | `/api/v1/auth/me` | View my account (needs login) |
 | POST | `/api/v1/auth/change-password` | Change my password (needs login) |
+| GET | `/api/v1/users` | List users, newest first (admin) |
+| GET | `/api/v1/users/{user_id}` | View a user (admin) |
+| PATCH | `/api/v1/users/{user_id}` | Approve, disable or change the role (admin) |
+| POST | `/api/v1/users/{user_id}/reset-password` | Set a temporary password (admin) |
 | POST | `/api/v1/jobs` | Create a job. It starts as `open` |
 | GET | `/api/v1/jobs` | List jobs, newest first |
 | GET | `/api/v1/jobs/{job_id}` | View a job |
@@ -485,9 +493,22 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 
 ### How signup works
 
-- A new user is `pending` and has no role. Only an admin will be able to approve it.
+- A new user is `pending` and has no role. It cannot log in until an admin approves it.
 - The password must have 12 to 128 characters.
 - The response is always the same, even if the email is already used. This stops strangers from finding out who has an account.
+
+### How admins manage users
+
+| To do this | Send to `PATCH /api/v1/users/{user_id}` |
+|---|---|
+| Approve a user | `{"role": "hr", "status": "active"}` |
+| Change the role | `{"role": "interviewer"}` |
+| Disable a user | `{"status": "disabled"}` |
+
+- **Before you approve a user, ask that person if they signed up.** The app cannot check who owns an email.
+- Disabling a user ends all their sessions.
+- Admins cannot change their own role or status, so there is always one active admin.
+- If a user forgets the password, an admin sets a temporary one. The user can only view the account and change the password until it is changed.
 
 ### How login works
 
@@ -517,6 +538,8 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 - An interview can start exactly when another one ends.
 - Only a `scheduled` interview can be updated, cancelled or given feedback.
 - Adding feedback makes the interview `completed`. It does not change the application status.
+
+`GET /api/v1/users` accepts `status`, `role`, `search` (part of the name or email), `page` and `limit`.
 
 You can try every API at http://127.0.0.1:8000/docs.
 
@@ -555,6 +578,7 @@ Every error has the same shape:
 | Status | When |
 |---|---|
 | 401 | Not logged in, a wrong or expired token, or wrong login details |
+| 403 | The role is not allowed to do this, or a temporary password must be changed first |
 | 404 | Record or route not found |
 | 405 | Wrong HTTP method for the route |
 | 409 | Duplicate record, or an action not allowed in the current state |

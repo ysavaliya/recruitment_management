@@ -60,7 +60,8 @@ def test_login_returns_tokens_that_work(client: TestClient) -> None:
     me = get_me(client, tokens["access_token"])
     assert me.status_code == 200
     assert (me.json()["email"], me.json()["role"]) == (EMAIL, "hr")
-    assert "password" not in me.text
+    assert "password_hash" not in me.json()
+    assert "argon2" not in me.text
 
 
 @pytest.mark.parametrize(

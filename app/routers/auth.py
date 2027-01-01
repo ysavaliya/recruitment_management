@@ -3,7 +3,7 @@
 from fastapi import APIRouter, status
 
 from app.core.database import DbSession
-from app.core.guards import CurrentUser
+from app.core.guards import LoggedInUser
 from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
@@ -41,10 +41,10 @@ def log_out(data: RefreshTokenRequest, db: DbSession) -> None:
 
 
 @router.get("/me", response_model=UserResponse)
-def get_my_account(user: CurrentUser) -> User:
+def get_my_account(user: LoggedInUser) -> User:
     return user
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
-def change_password(data: ChangePasswordRequest, user: CurrentUser, db: DbSession) -> None:
+def change_password(data: ChangePasswordRequest, user: LoggedInUser, db: DbSession) -> None:
     auth_service.change_password(db, user, data)

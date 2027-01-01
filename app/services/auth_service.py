@@ -132,5 +132,6 @@ def change_password(db: Session, user: User, data: ChangePasswordRequest) -> Non
         raise UnauthorizedError("WRONG_PASSWORD", "The current password is wrong.")
 
     user.password_hash = hash_password(data.new_password.get_secret_value())
+    user.must_change_password = False
     end_all_sessions(db, user)
     db.commit()

@@ -35,6 +35,12 @@ class UnauthorizedError(AppError):
     headers = {"WWW-Authenticate": "Bearer"}
 
 
+class ForbiddenError(AppError):
+    """The user is logged in, but is not allowed to do this."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+
+
 class NotFoundError(AppError):
     """The requested record does not exist."""
 
