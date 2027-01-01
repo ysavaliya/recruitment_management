@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 engine = create_engine(
     settings.database_url,
     pool_pre_ping=True,
+    # Keeps saved values, such as password hashes, out of error messages and logs.
+    hide_parameters=True,
     # Without the timezone option, PostgreSQL returns times in the server's local timezone.
     connect_args={"connect_timeout": 5, "options": "-c timezone=UTC"},
 )

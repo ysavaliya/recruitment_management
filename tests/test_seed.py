@@ -33,5 +33,6 @@ def test_seed_twice_does_not_create_duplicates(client: TestClient) -> None:
         "applications": 5,
         "application_history": 12,
         "interviews": 2,
+        "users": 0,
     }
     assert client.get("/api/v1/jobs", params={"status": "closed"}).json()["total"] == 1

@@ -192,6 +192,7 @@ The commands are in section 4.
 | `uvicorn` | Runs the server | `node server.js` + nodemon | Every project |
 | `pydantic-settings` | Reads and checks settings from `.env` | dotenv + a Zod env check | Every project |
 | `pydantic[email]` | Adds email validation (`EmailStr`) to Pydantic. Plain `pydantic` comes with FastAPI | `z.string().email()` in Zod | When you validate emails |
+| `pwdlib[argon2]` | Hashes passwords | `argon2` / `bcrypt` | When users have passwords |
 | `sqlalchemy` | ORM: work with tables as Python classes | Prisma / Sequelize | When using a database |
 | `psycopg[binary]` | PostgreSQL driver | `pg` | When using a database |
 | `alembic` | Database migrations | Prisma Migrate | When using a database |

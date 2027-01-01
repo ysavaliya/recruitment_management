@@ -27,6 +27,10 @@ class ErrorResponse(BaseModel):
     error: ErrorBody
 
 
+class MessageResponse(BaseModel):
+    message: str
+
+
 class PaginationQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

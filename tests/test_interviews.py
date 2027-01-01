@@ -50,9 +50,14 @@ def finish_interview(client: TestClient, interview_id: int, status: str) -> None
 
 
 def test_schedule_interview_for_shortlisted_application(client: TestClient) -> None:
-    interview = create_interview(client)
+    application_id = create_application_with_status(client, "shortlisted")
+    data = build_interview_data()
 
-    assert interview.items() >= build_interview_data().items()
+    response = schedule(client, application_id, **data)
+
+    interview = response.json()
+    assert response.status_code == 201
+    assert interview.items() >= data.items()
     assert interview["application_id"] == 1
     assert interview["status"] == "scheduled"
     assert interview["feedback"] is None

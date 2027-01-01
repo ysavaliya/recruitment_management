@@ -27,6 +27,7 @@ One API that keeps all recruitment data in one database:
 - Change the status of an application and see its full history
 - Schedule, reschedule and cancel interviews, and add feedback
 - Track applications by job and by candidate, with a summary for each job
+- Staff can sign up, and a script creates the first admin. Login is not built yet
 - Health check API that also checks the database
 - PostgreSQL connection and migrations
 - One error format for every API
@@ -45,6 +46,7 @@ One API that keeps all recruitment data in one database:
 | Alembic | Database migrations |
 | Pydantic v2 (with email support) | Validation |
 | pydantic-settings | Reads `.env` |
+| pwdlib with Argon2 | Password hashing |
 | pytest, pytest-cov, httpx2 | Tests and coverage |
 | Ruff | Lint and format |
 
@@ -57,14 +59,17 @@ One API that keeps all recruitment data in one database:
 │   ├── core/
 │   │   ├── config.py      # Reads settings from .env
 │   │   ├── database.py    # Database connection and session
-│   │   └── errors.py      # Custom errors and error handlers
+│   │   ├── errors.py      # Custom errors and error handlers
+│   │   └── security.py    # Password hashing
 │   ├── models/
 │   │   ├── application.py # The applications and application_history tables
 │   │   ├── candidate.py   # The candidates table
 │   │   ├── interview.py   # The interviews table
-│   │   └── job.py         # The jobs table
+│   │   ├── job.py         # The jobs table
+│   │   └── user.py        # The users table
 │   ├── schemas/
 │   │   ├── application.py # Application request and response shapes
+│   │   ├── auth.py        # Signup request shape
 │   │   ├── candidate.py   # Candidate request and response shapes
 │   │   ├── common.py      # Shared shapes: errors, pagination, skills
 │   │   ├── interview.py   # Interview request and response shapes
@@ -73,9 +78,11 @@ One API that keeps all recruitment data in one database:
 │   │   ├── application_service.py # Application rules and queries
 │   │   ├── candidate_service.py   # Candidate rules and queries
 │   │   ├── interview_service.py   # Interview rules and queries
-│   │   └── job_service.py         # Job rules and queries
+│   │   ├── job_service.py         # Job rules and queries
+│   │   └── user_service.py        # User account rules and queries
 │   └── routers/
 │       ├── applications.py # Application APIs for HR
+│       ├── auth.py        # Signup API
 │       ├── candidates.py  # Candidate APIs
 │       ├── health.py      # Health check API
 │       ├── interviews.py  # APIs for one interview
@@ -87,6 +94,7 @@ One API that keeps all recruitment data in one database:
 ├── docs/
 │   └── setup-guide.md     # Notes for starting any FastAPI project
 ├── scripts/
+│   ├── create_admin.py    # Creates an admin account
 │   └── seed.py            # Adds sample data
 ├── tests/
 │   ├── conftest.py        # Shared test setup
@@ -101,6 +109,7 @@ One API that keeps all recruitment data in one database:
 │   ├── test_interviews.py # Interview tests
 │   ├── test_jobs.py       # Job tests
 │   ├── test_seed.py       # Sample data test
+│   ├── test_signup.py     # Signup and create_admin tests
 │   └── test_tracking.py   # Tests for tracking by job and candidate
 ├── .env.example           # Sample settings
 ├── alembic.ini            # Alembic settings
@@ -207,6 +216,21 @@ If anything fails on the way, `app/core/errors.py` builds the error response.
 | `feedback` | text | Optional |
 | `created_at`, `updated_at` | time with timezone | UTC |
 
+**users**
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | Primary key |
+| `name` | text | |
+| `email` | text | Unique, saved in lowercase |
+| `password_hash` | text | Argon2 hash. The password itself is never saved |
+| `role` | text | `admin`, `hr` or `interviewer`. Empty until an admin approves the user |
+| `status` | text | `pending`, `active` or `disabled` |
+| `must_change_password` | true or false | For temporary passwords |
+| `created_at`, `updated_at` | time with timezone | UTC |
+
+Users are staff. Candidates do not have accounts, and `users` is not linked to other tables.
+
 How they connect:
 
 ```text
@@ -309,6 +333,14 @@ After changing a model, create a new migration and read it before applying it:
 alembic revision --autogenerate -m "describe the change"
 ```
 
+## Create the first admin
+
+```bash
+python -m scripts.create_admin
+```
+
+It asks for a name, email and password. The password is hidden while you type. There is no default admin and no default password.
+
 ## Add sample data
 
 ```bash
@@ -338,6 +370,7 @@ ruff format .
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/health` | Check the app and database. Returns 503 if the database is down |
+| POST | `/api/v1/auth/signup` | Ask for a staff account |
 | POST | `/api/v1/jobs` | Create a job. It starts as `open` |
 | GET | `/api/v1/jobs` | List jobs, newest first |
 | GET | `/api/v1/jobs/{job_id}` | View a job |
@@ -413,6 +446,12 @@ Experience is a number in years. For example, 2 years 6 months is `2.5`, and 2 y
 }
 ```
 
+### How signup works
+
+- A new user is `pending` and has no role. Only an admin will be able to approve it.
+- The password must have 12 to 128 characters.
+- The response is always the same, even if the email is already used. This stops strangers from finding out who has an account.
+
 ### How the public apply API works
 
 - `resume_url` is required.
@@ -478,7 +517,7 @@ Every error has the same shape:
 
 **Limitations**
 
-- **There is no login, and the HR APIs are open to everyone. Do not deploy this app publicly like this.**
+- **Login is not ready, and the HR APIs are open to everyone. Do not deploy this app publicly like this.**
 - Resume files cannot be uploaded. We store a link and a short summary.
 - No emails or calendar invites are sent.
 
